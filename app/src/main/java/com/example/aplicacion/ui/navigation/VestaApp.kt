@@ -154,7 +154,13 @@ private fun MainNavigation(
                         onRetry = { homeViewModel.load(profile.uid) },
                         onProfile = { nav.navigate(Settings) },
                         cashSummary = { balance ->
-                            CashBalanceActions(cashState, movements, profile.uid)
+                            CashBalanceActions(
+                                state = cashState,
+                                onOpen = movements::openCashChange,
+                                onAmountChange = movements::editCashChange,
+                                onSave = { movements.saveCashChange(profile.uid) },
+                                onClose = movements::closeCashChange,
+                            )
                             CashSummary(cashState.balance ?: balance, cashState, movements::selectMonth) {
                                 movements.load(profile.uid)
                             }

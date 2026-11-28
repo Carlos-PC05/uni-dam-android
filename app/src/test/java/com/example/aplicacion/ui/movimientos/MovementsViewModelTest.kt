@@ -1,9 +1,11 @@
 package com.example.aplicacion.ui.movimientos
 
-import com.example.aplicacion.data.cash.InitialBalanceRepository
+import com.example.aplicacion.data.cash.CashRepository
+import com.example.aplicacion.data.cash.CashSnapshot
 import com.example.aplicacion.data.cash.MovementRejected
 import com.example.aplicacion.data.cash.MovementRepository
-import com.example.aplicacion.data.cash.PendingMovementStore
+import com.example.aplicacion.data.cash.PendingCashChange
+import com.example.aplicacion.data.cash.PendingCashStore
 import com.example.aplicacion.model.InitialBalance
 import com.example.aplicacion.model.Movement
 import com.example.aplicacion.model.MovementCategory
@@ -33,7 +35,7 @@ class MovementsViewModelTest {
     @Test fun recoversTheSameAttemptAfterLosingTheRemoteConfirmation() = runTest {
         val local = FakeStore()
         val remote = FakeRepository().apply { loseResponse = true }
-        val first = MovementsViewModel(remote, Balances, local)
+        val first = MovementsViewModel(remote, FakeCashRepository(remote), local)
         first.load("alice")
         advanceUntilIdle()
         first.edit(first.state.value.form.copy(amount = "12,50", note = "Prueba"))
@@ -44,7 +46,7 @@ class MovementsViewModelTest {
         assertTrue(first.state.value.awaitingConfirmation)
         assertEquals(1, remote.movements.size)
 
-        val reopened = MovementsViewModel(remote, Balances, local)
+        val reopened = MovementsViewModel(remote, FakeCashRepository(remote), local)
         reopened.load("alice")
         advanceUntilIdle()
         assertTrue(reopened.state.value.awaitingConfirmation)
@@ -64,7 +66,7 @@ class MovementsViewModelTest {
     @Test fun preservesEditableFieldsAfterAConfirmedRejection() = runTest {
         val local = FakeStore()
         val remote = FakeRepository().apply { reject = true }
-        val viewModel = MovementsViewModel(remote, Balances, local)
+        val viewModel = MovementsViewModel(remote, FakeCashRepository(remote), local)
         viewModel.load("alice")
         advanceUntilIdle()
         val form = viewModel.state.value.form.copy(amount = "5")
@@ -92,7 +94,7 @@ class MovementsViewModelTest {
             movements[income.id] = income
             movements[expense.id] = expense
         }
-        val vm = MovementsViewModel(remote, Balances, FakeStore())
+        val vm = MovementsViewModel(remote, FakeCashRepository(remote), FakeStore())
         vm.load("alice")
         advanceUntilIdle()
         val january = YearMonth.of(2024, 1)
@@ -162,7 +164,7 @@ class MovementsViewModelTest {
             movements[income.id] = income
             movements[expense.id] = expense
         }
-        val vm = MovementsViewModel(remote, Balances, FakeStore())
+        val vm = MovementsViewModel(remote, FakeCashRepository(remote), FakeStore())
         vm.load("alice")
         advanceUntilIdle()
         vm.openCorrection(expense.id)
@@ -192,7 +194,13 @@ class MovementsViewModelTest {
         assertEquals(emptyList<Movement>(), vm.state.value.movements)
     }
 
-    private class FakeStore : PendingMovementStore {
+    private class FakeStore : PendingCashStore {
+        private val changes = mutableMapOf<String, PendingCashChange>()
+
+        override suspend fun loadChange(uid: String) = changes[uid]
+        override suspend fun saveChange(uid: String, change: PendingCashChange) { changes[uid] = change }
+        override suspend fun clearChange(uid: String) { changes.remove(uid) }
+
         private val pending = mutableMapOf<String, Movement>()
         override suspend fun load(uid: String): Movement? = pending[uid]
         override suspend fun save(uid: String, movement: Movement) { pending[uid] = movement }
@@ -229,9 +237,11 @@ class MovementsViewModelTest {
 
     @Test fun retriesCashAdjustmentWithTheSameIdAfterLostConfirmation() = runTest {
         val attempts = mutableListOf<Pair<Long, String>>()
-        val balances = object : InitialBalanceRepository by Balances {
+        val remote = FakeRepository()
+        val local = FakeStore()
+        val balances = object : FakeCashRepository(remote) {
             private var confirmedAdjustment = BigInteger.ZERO
-            override suspend fun adjustments(uid: String) = confirmedAdjustment
+            override suspend fun snapshot(uid: String) = super.snapshot(uid).copy(adjustments = confirmedAdjustment)
 
             override suspend fun adjust(uid: String, targetCents: Long, operationId: String) {
                 attempts += targetCents to operationId
@@ -241,7 +251,7 @@ class MovementsViewModelTest {
                 }
             }
         }
-        val vm = MovementsViewModel(FakeRepository(), balances, FakeStore())
+        val vm = MovementsViewModel(remote, balances, local)
         vm.load("alice")
         runCurrent()
         vm.openCashChange(CashChangeKind.AdjustCash)
@@ -254,21 +264,29 @@ class MovementsViewModelTest {
         assertNotNull(vm.state.value.cashChange?.error)
         assertEquals(BigInteger.ZERO, vm.state.value.adjustments)
 
-        vm.saveCashChange("alice")
+        vm.closeCashChange()
+        assertNotNull(vm.state.value.cashChange)
+        assertNull(local.loadChange("bob"))
+        val reopened = MovementsViewModel(remote, balances, local)
+        reopened.load("alice")
+        runCurrent()
+        assertEquals("950.00", reopened.state.value.cashChange?.amount)
+        reopened.saveCashChange("alice")
         runCurrent()
         assertEquals(attempts.first(), attempts.last())
         assertEquals(95_000L, attempts.last().first)
-        assertNull(vm.state.value.cashChange)
-        assertEquals(BigInteger("-5000"), vm.state.value.adjustments)
+        assertNull(reopened.state.value.cashChange)
+        assertNull(local.loadChange("alice"))
+        assertEquals(BigInteger("-5000"), reopened.state.value.adjustments)
     }
 
-    private object Balances : InitialBalanceRepository {
-        override suspend fun adjustments(uid: String): BigInteger = BigInteger.ZERO
+    private open class FakeCashRepository(private val movements: MovementRepository) : CashRepository {
+        override suspend fun snapshot(uid: String) =
+            CashSnapshot(InitialBalance(100_000, LocalDate.of(2024, 1, 1)), movements.load(uid))
+
         override suspend fun adjust(uid: String, targetCents: Long, operationId: String): Unit = error("Ajuste inesperado")
+
         override suspend fun correct(uid: String, original: InitialBalance, cents: Long, operationId: String): Unit =
             error("Corrección inesperada")
-
-        override suspend fun load(uid: String) = InitialBalance(100_000, LocalDate.of(2024, 1, 1))
-        override suspend fun create(uid: String, balance: InitialBalance) = error("El saldo ya existe")
     }
 }

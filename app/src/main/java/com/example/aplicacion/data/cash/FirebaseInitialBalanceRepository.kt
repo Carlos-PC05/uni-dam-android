@@ -13,7 +13,7 @@ import kotlinx.coroutines.tasks.await
 class FirebaseInitialBalanceRepository @Inject constructor(
     private val firestore: FirebaseFirestore,
     private val movements: MovementRepository,
-) : InitialBalanceRepository {
+) : InitialBalanceRepository, CashRepository {
     override suspend fun load(uid: String): InitialBalance? =
         reference(uid).get(Source.SERVER).await().toBalance()
 
@@ -51,8 +51,8 @@ class FirebaseInitialBalanceRepository @Inject constructor(
         // El SDK Android no admite consultas de colecciones dentro de una transacción.
         // Todas las escrituras que afectan al cálculo deben cambiar esta versión.
         val before = version.get(Source.SERVER).await().getString("revision")
-        val balance = checkNotNull(load(uid))
-        val cash = balance.cashCents(movements.load(uid), adjustments(uid))
+        val snapshot = readCash(uid)
+        val cash = checkNotNull(snapshot.balance).cashCents(snapshot.movements, snapshot.adjustments)
         val difference = BigInteger.valueOf(targetCents) - cash
         val confirmed = firestore.runTransaction { transaction ->
             when {
@@ -68,8 +68,21 @@ class FirebaseInitialBalanceRepository @Inject constructor(
         if (!confirmed) throw CashChanged()
     }
 
+    override suspend fun snapshot(uid: String): CashSnapshot {
+        val version = firestore.cashVersion(uid)
+        val before = version.get(Source.SERVER).await().getString("revision")
+        val cash = readCash(uid)
+        if (before != version.get(Source.SERVER).await().getString("revision")) throw CashChanged()
+        return cash
+    }
+
+    private suspend fun readCash(uid: String): CashSnapshot {
+        val balance = load(uid) ?: return CashSnapshot(null)
+        return CashSnapshot(balance, movements.load(uid), adjustments(uid))
+    }
+
     // shortcut: lee todos los ajustes, materializar su suma si el volumen hace lenta la consulta.
-    override suspend fun adjustments(uid: String): BigInteger =
+    private suspend fun adjustments(uid: String): BigInteger =
         adjustmentCollection(uid).get(Source.SERVER).await().documents.fold(BigInteger.ZERO) { sum, document ->
             sum + checkNotNull(document.getString("diferenciaCentimos")).toBigInteger()
         }

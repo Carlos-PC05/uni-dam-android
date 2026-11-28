@@ -2,7 +2,6 @@ package com.example.aplicacion.ui.inicio
 
 import com.example.aplicacion.data.cash.InitialBalanceRepository
 import com.example.aplicacion.model.InitialBalance
-import java.math.BigInteger
 import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -103,11 +102,6 @@ class InitialBalanceViewModelTest {
     }
 
     private class FakeRepository : InitialBalanceRepository {
-        override suspend fun adjustments(uid: String): BigInteger = BigInteger.ZERO
-        override suspend fun adjust(uid: String, targetCents: Long, operationId: String): Unit = error("Ajuste inesperado")
-        override suspend fun correct(uid: String, original: InitialBalance, cents: Long, operationId: String): Unit =
-            error("Corrección inesperada")
-
         private var saved: InitialBalance? = null
         var failRead = false
         var confirmation = CompletableDeferred(Unit)

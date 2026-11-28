@@ -49,8 +49,7 @@ service cloud.firestore {
         && validMovement() && cashVersionChanged(uid);
       allow update: if request.auth != null && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['centimos', 'dia', 'categoria', 'nota', 'revision'])
-        && request.resource.data.revision is string
-        && request.resource.data.revision.matches('[a-f0-9-]{36}')
+        && validRevision(request.resource.data.revision)
         && request.resource.data.revision != resource.data.get('revision', '')
         && validMovement() && cashVersionChanged(uid);
     }

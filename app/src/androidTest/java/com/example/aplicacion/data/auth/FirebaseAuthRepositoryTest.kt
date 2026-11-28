@@ -2,7 +2,8 @@ package com.example.aplicacion.data.auth
 
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.aplicacion.data.cash.CashChanged
-import com.example.aplicacion.data.cash.FilePendingMovementStore
+import com.example.aplicacion.data.cash.FilePendingCashStore
+import com.example.aplicacion.data.cash.PendingCashChange
 import com.example.aplicacion.data.cash.FirebaseInitialBalanceRepository
 import com.example.aplicacion.data.cash.FirebaseMovementRepository
 import com.example.aplicacion.data.cash.MovementChanged
@@ -61,11 +62,11 @@ class FirebaseAuthRepositoryTest {
             assertEquals(balance, cash.create(firstUid, balance))
             assertEquals(balance, cash.create(firstUid, balance.copy(cents = 0)))
             val income = Movement(UUID.randomUUID().toString(), 50000, balance.date, MovementCategory.INCOME, "")
-            val pending = FilePendingMovementStore(context)
+            val pending = FilePendingCashStore(context)
             pending.save(firstUid, income)
             try {
                 movements.create(firstUid, income)
-                val reopenedStore = FilePendingMovementStore(context)
+                val reopenedStore = FilePendingCashStore(context)
                 assertNull(reopenedStore.load("otra-$firstUid"))
                 movements.create(firstUid, checkNotNull(reopenedStore.load(firstUid)))
                 try {
@@ -75,7 +76,7 @@ class FirebaseAuthRepositoryTest {
             } finally {
                 pending.clear(firstUid)
             }
-            assertNull(FilePendingMovementStore(context).load(firstUid))
+            assertNull(FilePendingCashStore(context).load(firstUid))
             assertEquals(listOf(income), movements.load(firstUid))
             val corrected = income.copy(cents = 2200, date = balance.date.plusMonths(1),
                 category = MovementCategory.FOOD, revision = UUID.randomUUID().toString())
@@ -123,8 +124,19 @@ class FirebaseAuthRepositoryTest {
             repo.signIn(email, password)
             assertEquals(profile, repo.loadProfile())
             assertEquals(balance, cash.load(firstUid))
-            suspend fun cashCents() = checkNotNull(cash.load(firstUid))
-                .cashCents(movements.load(firstUid), cash.adjustments(firstUid))
+            suspend fun cashCents() = cash.snapshot(firstUid).let {
+                checkNotNull(it.balance).cashCents(it.movements, it.adjustments)
+            }
+            val storedChange = PendingCashChange(UUID.randomUUID().toString(), 110_000, balance)
+            try {
+                pending.saveChange(firstUid, storedChange)
+                val reopenedStore = FilePendingCashStore(context)
+                assertEquals(storedChange, reopenedStore.loadChange(firstUid))
+                assertNull(reopenedStore.loadChange("otra-$firstUid"))
+            } finally {
+                pending.clearChange(firstUid)
+            }
+            assertNull(pending.loadChange(firstUid))
 
             val correctionId = UUID.randomUUID().toString()
             cash.correct(firstUid, balance, 100_000, correctionId)
@@ -148,11 +160,23 @@ class FirebaseAuthRepositoryTest {
                 FirebaseInitialBalanceRepository(db, competingReads).adjust(firstUid, 85_000, adjustmentId)
                 fail("Un movimiento entre la lectura y el guardado debe invalidar el cálculo")
             } catch (_: CashChanged) { }
-            assertEquals(BigInteger.ZERO, cash.adjustments(firstUid))
+            assertEquals(BigInteger.ZERO, cash.snapshot(firstUid).adjustments)
             assertEquals(BigInteger("90000"), cashCents())
+            val changingSnapshot = object : MovementRepository by movements {
+                override suspend fun load(uid: String): List<Movement> {
+                    val previous = movements.load(uid)
+                    val original = checkNotNull(cash.load(uid))
+                    cash.correct(uid, original, original.cents, UUID.randomUUID().toString())
+                    return previous
+                }
+            }
+            try {
+                FirebaseInitialBalanceRepository(db, changingSnapshot).snapshot(firstUid)
+                fail("Una lectura repartida entre dos versiones no debe publicarse")
+            } catch (_: CashChanged) { }
             val flow = movements.load(firstUid).cashFlow()
             cash.adjust(firstUid, 85_000, adjustmentId)
-            assertEquals(BigInteger("-5000"), cash.adjustments(firstUid))
+            assertEquals(BigInteger("-5000"), cash.snapshot(firstUid).adjustments)
             assertEquals(BigInteger("85000"), cashCents())
             assertEquals(flow, movements.load(firstUid).cashFlow())
 
@@ -175,7 +199,7 @@ class FirebaseAuthRepositoryTest {
             assertEquals(emptyList<Movement>(), movements.load(secondUid))
             val foreignOperations: List<suspend () -> Unit> = listOf(
                 { movements.load(firstUid) },
-                { cash.adjustments(firstUid) },
+                { cash.snapshot(firstUid).adjustments },
                 { cash.adjust(firstUid, 0, UUID.randomUUID().toString()) },
                 { cash.correct(firstUid, correctedBalance, 0, UUID.randomUUID().toString()) },
                 { movements.update(firstUid, remaining, corrected.copy(id = remaining.id)) },
