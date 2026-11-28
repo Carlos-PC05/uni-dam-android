@@ -66,6 +66,8 @@ data class MovementsState(
     val balance: InitialBalance? = null,
     val movements: List<Movement>? = null,
     val adjustments: BigInteger = BigInteger.ZERO,
+    // Una escritura de movimientos puede dejar desactualizados los ajustes de la última lectura.
+    val cashNeedsRefresh: Boolean = false,
     val cashChange: CashChangeForm? = null,
     val month: YearMonth = YearMonth.now(),
     val category: MovementCategory? = null,
@@ -76,6 +78,9 @@ data class MovementsState(
     val error: String? = null,
     val loadError: String? = null,
 ) {
+    val cashReady: Boolean
+        get() = !busy && balance != null && movements != null && loadError == null && !cashNeedsRefresh
+
     val visibleMovements: List<Movement>
         get() = movements.orEmpty().filter {
             YearMonth.from(it.date) == month && (category == null || it.category == category)
@@ -121,12 +126,14 @@ class MovementsViewModel @Inject constructor(
 
     private suspend fun refreshCash(uid: String) = withTimeout(30_000) {
         val cash = balances.snapshot(uid)
-        _state.update { it.copy(balance = cash.balance, movements = cash.movements, adjustments = cash.adjustments) }
+        _state.update {
+            it.copy(balance = cash.balance, movements = cash.movements, adjustments = cash.adjustments, cashNeedsRefresh = false)
+        }
     }
 
     fun openCashChange(kind: CashChangeKind) = _state.update {
         val balance = it.balance
-        if (it.busy || balance == null || it.movements == null || it.loadError != null || it.cashChange != null) it
+        if (!it.cashReady || balance == null || it.cashChange != null) it
         else it.copy(cashChange = CashChangeForm(
             kind,
             if (kind == CashChangeKind.CorrectInitial) BigDecimal.valueOf(balance.cents, 2).toPlainString() else "",
@@ -148,7 +155,7 @@ class MovementsViewModel @Inject constructor(
         val state = _state.value
         val balance = state.balance ?: return
         val form = state.cashChange ?: return
-        if (state.busy || state.loadError != null) return
+        if (!state.cashReady) return
         val cents = parseCents(form.amount.trim())
         if (cents == null) {
             _state.update { it.copy(cashChange = form.copy(amountError = "Introduce un importe válido con hasta dos decimales.")) }
@@ -248,6 +255,7 @@ class MovementsViewModel @Inject constructor(
             _state.update {
                 it.copy(
                     awaitingConfirmation = false,
+                    cashNeedsRefresh = true,
                     movements = it.movements.orEmpty().filterNot { saved -> saved.id == movement.id } + movement,
                     month = YearMonth.from(movement.date),
                     form = MovementForm(),
@@ -303,6 +311,7 @@ class MovementsViewModel @Inject constructor(
             _state.update { current ->
                 current.copy(
                     correction = correction.copy(action = CorrectionAction.Completed, error = null),
+                    cashNeedsRefresh = true,
                     movements = current.movements.orEmpty().map { if (it.id == replacement.id) replacement else it },
                 )
             }
@@ -319,6 +328,7 @@ class MovementsViewModel @Inject constructor(
             _state.update { current ->
                 current.copy(
                     correction = correction.copy(action = CorrectionAction.Completed, error = null),
+                    cashNeedsRefresh = true,
                     movements = current.movements.orEmpty().filterNot { it.id == correction.original.id },
                 )
             }

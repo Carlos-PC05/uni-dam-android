@@ -61,6 +61,10 @@ class MovementsViewModelTest {
         assertEquals(listOf(pending.id, pending.id), remote.attempts)
         assertEquals(listOf(pending), reopened.state.value.movements)
         assertNull(local.load("alice"))
+        assertFalse(reopened.state.value.cashReady)
+        reopened.load("alice")
+        advanceUntilIdle()
+        assertTrue(reopened.state.value.cashReady)
     }
 
     @Test fun preservesEditableFieldsAfterAConfirmedRejection() = runTest {

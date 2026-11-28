@@ -37,7 +37,7 @@ fun CashSummary(
     onRetry: () -> Unit,
 ) {
     CashStatus(state, onRetry)
-    state.movements?.let { movements ->
+    state.movements?.takeIf { !state.cashNeedsRefresh && state.loadError == null }?.let { movements ->
         Text("Efectivo", style = MaterialTheme.typography.titleLarge)
         Text(euros(balance.cashCents(movements, state.adjustments)),
             style = MaterialTheme.typography.headlineMedium)
@@ -60,7 +60,7 @@ fun CashBalanceActions(
 ) {
     val balance = state.balance ?: return
     val form = state.cashChange
-    val ready = !state.busy && state.movements != null && state.loadError == null
+    val ready = state.cashReady
     if (form == null) {
         Button(onClick = { onOpen(CashChangeKind.CorrectInitial) }, enabled = ready) {
             Text("Corregir saldo inicial")
