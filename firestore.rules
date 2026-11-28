@@ -63,6 +63,28 @@ service cloud.firestore {
         && request.resource.data.eliminado == true
         && exists(movement()) && !existsAfter(movement());
     }
+    match /usuarios/{uid}/inversiones/{investmentId} {
+      function validValuation(value) {
+        return value is map && value.keys().hasOnly(['dia', 'centimos'])
+          && value.dia is int && value.dia >= -719162 && value.dia <= 2932896
+          && value.dia * 86400000 <= (request.time + duration.value(14, 'h')).toMillis()
+          && value.centimos is int && value.centimos >= 0;
+      }
+      function hasText(value) {
+        return value is string && value.matches('(?s).*[^\\s\\p{Z}].*');
+      }
+      function validInvestment(data) {
+        return data.keys().hasOnly(['nombre', 'tipo', 'ticker', 'compra', 'actual'])
+          && hasText(data.nombre)
+          && data.tipo in ['STOCKS', 'FUNDS', 'GOLD', 'REAL_ESTATE', 'OTHER']
+          && (!('ticker' in data) || (data.tipo == 'STOCKS' && hasText(data.ticker)))
+          && validValuation(data.compra) && data.compra.centimos > 0
+          // La fecha de compra ya tiene su propia valoración dentro del documento.
+          && (!('actual' in data) || (validValuation(data.actual) && data.actual.dia > data.compra.dia));
+      }
+      allow read: if owns(uid);
+      allow create: if owns(uid) && validRevision(investmentId) && validInvestment(request.resource.data);
+    }
     match /usuarios/{uid}/efectivo/version {
       allow get: if owns(uid);
       allow create, update: if owns(uid)

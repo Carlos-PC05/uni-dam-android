@@ -9,6 +9,11 @@ import com.example.aplicacion.data.cash.FirebaseMovementRepository
 import com.example.aplicacion.data.cash.MovementChanged
 import com.example.aplicacion.data.cash.MovementRejected
 import com.example.aplicacion.data.cash.MovementRepository
+import com.example.aplicacion.data.investment.FirebaseInvestmentRepository
+import com.example.aplicacion.data.investment.InvestmentRejected
+import com.example.aplicacion.model.Investment
+import com.example.aplicacion.model.InvestmentType
+import com.example.aplicacion.model.Valuation
 import com.example.aplicacion.model.Movement
 import com.example.aplicacion.model.MovementCategory
 import com.example.aplicacion.model.InitialBalance
@@ -47,6 +52,7 @@ class FirebaseAuthRepositoryTest {
             useEmulator("127.0.0.1", 8080)
         }
         val repo = FirebaseAuthRepository(auth, db)
+        val investments = FirebaseInvestmentRepository(db)
         val movements = FirebaseMovementRepository(db)
         val cash = FirebaseInitialBalanceRepository(db, movements)
         val email = "test-${UUID.randomUUID()}@example.com"
@@ -189,6 +195,37 @@ class FirebaseAuthRepositoryTest {
             assertEquals(BigInteger.ZERO, cashCents())
             cash.adjust(firstUid, -100, UUID.randomUUID().toString())
             assertEquals(BigInteger("-100"), cashCents())
+            val investment = Investment(
+                UUID.randomUUID().toString(), "Acción de prueba", InvestmentType.STOCKS, "TEST",
+                Valuation(balance.date, 9_999), Valuation(balance.date.plusDays(1), 0),
+            )
+            assertTrue(investments.list(firstUid).isEmpty())
+            assertNull(investments.find(firstUid, investment.id))
+            val invalid = investment.copy(current = Valuation(LocalDate.of(9999, 1, 1), 0))
+            try {
+                investments.create(firstUid, invalid)
+                fail("El servidor debe rechazar una valoración futura sin guardar la compra")
+            } catch (_: InvestmentRejected) {
+                assertNull(investments.find(firstUid, invalid.id))
+            }
+            pending.saveInvestment(firstUid, investment)
+            try {
+                val reopenedStore = FilePendingCashStore(context)
+                assertNull(reopenedStore.loadInvestment("otra-$firstUid"))
+                val recovered = checkNotNull(reopenedStore.loadInvestment(firstUid))
+                assertEquals(investment, recovered)
+                investments.create(firstUid, recovered)
+                investments.create(firstUid, recovered)
+            } finally {
+                pending.clearInvestment(firstUid)
+            }
+            assertNull(pending.loadInvestment(firstUid))
+            assertEquals(listOf(investment), investments.list(firstUid))
+            assertEquals(investment, investments.find(firstUid, investment.id))
+            val repeatedPurchase = investment.copy(id = UUID.randomUUID().toString())
+            investments.create(firstUid, repeatedPurchase)
+            assertEquals(setOf(investment, repeatedPurchase), investments.list(firstUid).toSet())
+            assertEquals(BigInteger("-100"), cashCents())
             repo.signOut()
             repo.register("second-$email", password)
             assertNotEquals(firstUid, repo.userId)
@@ -197,7 +234,12 @@ class FirebaseAuthRepositoryTest {
             val secondUid = checkNotNull(repo.userId)
             assertNull(cash.load(secondUid))
             assertEquals(emptyList<Movement>(), movements.load(secondUid))
+            assertTrue(investments.list(secondUid).isEmpty())
+            assertNull(investments.find(secondUid, investment.id))
             val foreignOperations: List<suspend () -> Unit> = listOf(
+                { investments.list(firstUid) },
+                { investments.find(firstUid, investment.id) },
+                { investments.create(firstUid, investment) },
                 { movements.load(firstUid) },
                 { cash.snapshot(firstUid).adjustments },
                 { cash.adjust(firstUid, 0, UUID.randomUUID().toString()) },
@@ -208,7 +250,7 @@ class FirebaseAuthRepositoryTest {
             for (operation in foreignOperations) {
                 try {
                     operation()
-                    fail("Otra cuenta no puede acceder al efectivo ni a los movimientos anteriores")
+                    fail("Otra cuenta no puede acceder a los datos financieros anteriores")
                 } catch (error: FirebaseFirestoreException) {
                     assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, error.code)
                 }

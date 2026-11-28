@@ -209,3 +209,43 @@ test('un ajuste privado e inmutable se confirma junto con la versión del efecti
     await assertFails(foreign.commit());
   }
 });
+
+test('una inversión y sus valoraciones se guardan juntas y son privadas', async () => {
+  const owner = env.authenticatedContext('alice').firestore();
+  const path = 'usuarios/alice/inversiones';
+  const purchase = { dia: 19723, centimos: 10000 };
+  const current = { dia: 19724, centimos: 0 };
+  const valid = { nombre: 'Ejemplo', tipo: 'STOCKS', ticker: 'ABC', compra: purchase, actual: current };
+  const ref = doc(owner, path, randomUUID());
+  for (const invalid of [
+    { ...valid, nombre: '  ' },
+    { ...valid, tipo: 'GOLD' },
+    { ...valid, tipo: 'ETF' },
+    { ...valid, compra: { ...purchase, centimos: 0 } },
+    { ...valid, actual: { ...current, dia: purchase.dia } },
+    { ...valid, actual: { ...current, dia: purchase.dia - 1 } },
+    { ...valid, actual: { ...current, dia: Math.floor(Date.now() / 86400000) + 2 } },
+    { ...valid, actual: { ...current, centimos: -1 } },
+    { ...valid, actual: { ...current, centimos: 1.5 } },
+    { ...valid, compra: null },
+    { ...valid, descuento: true },
+  ]) {
+    await assertFails(setDoc(ref, invalid));
+  }
+  await assertSucceeds(setDoc(ref, valid));
+  await assertSucceeds(setDoc(doc(owner, path, randomUUID()), {
+    nombre: valid.nombre, tipo: valid.tipo, compra: purchase,
+  }));
+  assert.equal((await assertSucceeds(getDocs(collection(owner, path)))).size, 2);
+  assert.deepEqual((await assertSucceeds(getDoc(ref))).data(), valid);
+  assert.equal((await assertSucceeds(getDoc(doc(owner, path, randomUUID())))).exists(), false);
+  await assertFails(updateDoc(ref, { 'actual.centimos': 20 }));
+  await assertFails(deleteDoc(ref));
+  for (const outsider of [env.authenticatedContext('bob'), env.unauthenticatedContext()]) {
+    const db = outsider.firestore();
+    await assertFails(getDocs(collection(db, path)));
+    await assertFails(getDoc(doc(db, ref.path)));
+    await assertFails(updateDoc(doc(db, ref.path), { 'actual.centimos': 50 }));
+    await assertFails(setDoc(doc(db, path, randomUUID()), valid));
+  }
+});
