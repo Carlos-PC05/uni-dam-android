@@ -7,6 +7,7 @@ import com.example.aplicacion.model.InitialBalance
 import com.example.aplicacion.ui.inicio.InitialBalanceViewModel
 import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.compose.viewModel
+import java.math.BigInteger
 import java.time.LocalDate
 import com.example.aplicacion.model.UserProfile
 import com.example.aplicacion.ui.navigation.VestaApp
@@ -104,6 +105,11 @@ class AuthScreenTest {
         val vm = AuthViewModel(remote)
         var aliceBalance: InitialBalance? = null
         val balances = object : InitialBalanceRepository {
+            override suspend fun adjustments(uid: String): BigInteger = BigInteger.ZERO
+            override suspend fun adjust(uid: String, targetCents: Long, operationId: String): Unit = error("Ajuste inesperado")
+            override suspend fun correct(uid: String, original: InitialBalance, cents: Long, operationId: String): Unit =
+                error("Corrección inesperada")
+
             override suspend fun load(uid: String): InitialBalance? =
                 if (uid == "alice") aliceBalance else null
 

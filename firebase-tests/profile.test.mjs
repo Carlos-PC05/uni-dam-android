@@ -1,7 +1,8 @@
 import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, runTransaction } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, runTransaction, writeBatch } from 'firebase/firestore';
 import { readFile } from 'node:fs/promises';
 
 let env;
@@ -43,7 +44,7 @@ test('el perfil solo acepta un nombre válido', async () => {
   await assertFails(setDoc(doc(db, 'movimientos/cualquiera'), { importe: 1 }));
 });
 
-test('el saldo tiene una única ruta, privada e inmutable', async () => {
+test('el saldo inicial es privado y su fecha es inmutable', async () => {
   const owner = env.authenticatedContext('alice').firestore();
   const path = 'usuarios/alice/efectivo/saldoInicial';
   const balance = { centimos: -1250, dia: 19723 };
@@ -58,6 +59,16 @@ test('el saldo tiene una única ruta, privada e inmutable', async () => {
     await assertFails(getDoc(doc(outsider.firestore(), path)));
   }
   await assertFails(setDoc(reference, { ...balance, centimos: 0 }));
+  const correction = writeBatch(owner);
+  const revision = randomUUID();
+  correction.update(reference, { centimos: 0, revision });
+  touchCash(correction, owner);
+  await assertSucceeds(correction.commit());
+  const differentDate = writeBatch(owner);
+  differentDate.update(reference, { dia: balance.dia + 1, revision: randomUUID() });
+  touchCash(differentDate, owner);
+  await assertFails(differentDate.commit());
+  assert.equal((await getDoc(reference)).data().centimos, 0);
   await assertFails(deleteDoc(reference));
   await assertFails(setDoc(doc(owner, 'usuarios/alice/efectivo/segundoSaldo'), balance));
 });
@@ -89,7 +100,10 @@ test('los movimientos respetan el saldo inicial, los datos válidos y la privaci
   for (const data of [{ ...valid, centimos: 0 }, { ...valid, centimos: 0.01 },
     { ...valid, dia: valid.dia - 1 }, { ...valid, dia: today + 2 },
     { ...valid, categoria: 'INVALID' }, { ...valid, nota: 'x'.repeat(501) }]) {
-    await assertFails(setDoc(reference, data));
+    const invalid = writeBatch(owner);
+    invalid.set(reference, data);
+    touchCash(invalid, owner);
+    await assertFails(invalid.commit());
   }
   for (const outsider of [env.authenticatedContext('bob'), env.unauthenticatedContext()]) {
     const db = outsider.firestore();
@@ -98,13 +112,20 @@ test('los movimientos respetan el saldo inicial, los datos válidos y la privaci
     await assertFails(getDoc(doc(db, path, id)));
   }
   const createOnce = () => runTransaction(owner, async transaction => {
-    if (!(await transaction.get(reference)).exists()) transaction.set(reference, valid);
+    if (!(await transaction.get(reference)).exists()) {
+      transaction.set(reference, valid);
+      touchCash(transaction, owner);
+    }
   });
   await assertSucceeds(createOnce());
   await assertSucceeds(createOnce());
-  await assertSucceeds(setDoc(doc(owner, path, 'c25d1447-e37c-4cec-ab3a-014172c41dab'), {
-    ...valid, dia: today, categoria: 'FOOD', centimos: 20000,
-  }));
+  const otherMovement = doc(owner, path, 'c25d1447-e37c-4cec-ab3a-014172c41dab');
+  const expense = { ...valid, dia: today, categoria: 'FOOD', centimos: 20000 };
+  await assertFails(setDoc(otherMovement, expense));
+  const creation = writeBatch(owner);
+  creation.set(otherMovement, expense);
+  touchCash(creation, owner);
+  await assertSucceeds(creation.commit());
   assert.equal((await assertSucceeds(getDocs(collection(owner, path)))).size, 2);
   const revision = 'b7874e62-900c-4422-bd3e-a8a5f53f2d0c';
   for (const outsider of [env.authenticatedContext('bob'), env.unauthenticatedContext()]) {
@@ -114,12 +135,22 @@ test('los movimientos respetan el saldo inicial, los datos válidos y la privaci
   }
   for (const changes of [{ centimos: -1 }, { centimos: 0.01 }, { categoria: 'INVALID' },
     { dia: valid.dia - 1 }, { dia: today + 2 }, { nota: 'x'.repeat(501) }, { extra: true }]) {
-    await assertFails(updateDoc(reference, { ...changes, revision }));
+    const invalid = writeBatch(owner);
+    invalid.update(reference, { ...changes, revision });
+    touchCash(invalid, owner);
+    await assertFails(invalid.commit());
   }
   const corrected = { centimos: 40000, dia: today, categoria: 'HOUSING', nota: 'Corrección', revision };
   await assertFails(updateDoc(reference, { centimos: 40000 }));
-  await assertSucceeds(updateDoc(reference, corrected));
-  await assertFails(updateDoc(reference, { centimos: 50000, revision }));
+  await assertFails(updateDoc(reference, corrected));
+  const correction = writeBatch(owner);
+  correction.update(reference, corrected);
+  touchCash(correction, owner);
+  await assertSucceeds(correction.commit());
+  const stale = writeBatch(owner);
+  stale.update(reference, { centimos: 50000, revision });
+  touchCash(stale, owner);
+  await assertFails(stale.commit());
   assert.deepEqual((await assertSucceeds(getDoc(reference))).data(), corrected);
   assert.equal((await assertSucceeds(getDocs(collection(owner, path)))).size, 2);
   const marker = doc(owner, 'usuarios/alice/movimientosEliminados', id);
@@ -129,6 +160,7 @@ test('los movimientos respetan el saldo inicial, los datos válidos y la privaci
     if ((await transaction.get(reference)).exists()) {
       transaction.set(marker, { eliminado: true });
       transaction.delete(reference);
+      touchCash(transaction, owner);
     }
   });
   await assertSucceeds(deleteOnce());
@@ -137,4 +169,43 @@ test('los movimientos respetan el saldo inicial, los datos válidos y la privaci
   await assertFails(createOnce());
   await assertFails(deleteDoc(marker));
   assert.equal((await assertSucceeds(getDocs(collection(owner, path)))).size, 1);
+});
+
+function touchCash(writer, db) {
+  writer.set(doc(db, 'usuarios/alice/efectivo/version'), { revision: randomUUID() });
+}
+
+test('un ajuste privado e inmutable se confirma junto con la versión del efectivo', async () => {
+  const owner = env.authenticatedContext('alice').firestore();
+  const path = 'usuarios/alice/ajustesEfectivo';
+  const id = randomUUID();
+  const adjustment = doc(owner, path, id);
+  const data = { diferenciaCentimos: '-5000' };
+  await assertSucceeds(setDoc(doc(owner, 'usuarios/alice/efectivo/saldoInicial'), {
+    centimos: 100000, dia: 19723,
+  }));
+  await assertFails(setDoc(adjustment, data));
+  const invalid = writeBatch(owner);
+  touchCash(invalid, owner);
+  invalid.set(adjustment, { diferenciaCentimos: '0.01' });
+  await assertFails(invalid.commit());
+  const batch = writeBatch(owner);
+  touchCash(batch, owner);
+  batch.set(adjustment, data);
+  await assertSucceeds(batch.commit());
+  assert.deepEqual((await getDoc(adjustment)).data(), data);
+  await assertFails(deleteDoc(adjustment));
+  const duplicate = writeBatch(owner);
+  touchCash(duplicate, owner);
+  duplicate.set(adjustment, { diferenciaCentimos: '0' });
+  await assertFails(duplicate.commit());
+  for (const outsider of [env.authenticatedContext('bob'), env.unauthenticatedContext()]) {
+    const db = outsider.firestore();
+    await assertFails(getDocs(collection(db, path)));
+    await assertFails(getDoc(doc(db, 'usuarios/alice/efectivo/version')));
+    const foreign = writeBatch(db);
+    touchCash(foreign, db);
+    foreign.set(doc(db, path, randomUUID()), data);
+    await assertFails(foreign.commit());
+  }
 });

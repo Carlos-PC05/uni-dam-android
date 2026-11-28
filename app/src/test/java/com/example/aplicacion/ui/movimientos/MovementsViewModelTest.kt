@@ -17,6 +17,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -226,7 +227,47 @@ class MovementsViewModelTest {
         }
     }
 
+    @Test fun retriesCashAdjustmentWithTheSameIdAfterLostConfirmation() = runTest {
+        val attempts = mutableListOf<Pair<Long, String>>()
+        val balances = object : InitialBalanceRepository by Balances {
+            private var confirmedAdjustment = BigInteger.ZERO
+            override suspend fun adjustments(uid: String) = confirmedAdjustment
+
+            override suspend fun adjust(uid: String, targetCents: Long, operationId: String) {
+                attempts += targetCents to operationId
+                if (attempts.size == 1) {
+                    confirmedAdjustment = BigInteger("-5000")
+                    throw IllegalStateException("Se perdió la confirmación")
+                }
+            }
+        }
+        val vm = MovementsViewModel(FakeRepository(), balances, FakeStore())
+        vm.load("alice")
+        runCurrent()
+        vm.openCashChange(CashChangeKind.AdjustCash)
+        vm.editCashChange("950")
+        vm.saveCashChange("alice")
+        vm.saveCashChange("alice")
+        runCurrent()
+        assertEquals(1, attempts.size)
+        assertEquals("950", vm.state.value.cashChange?.amount)
+        assertNotNull(vm.state.value.cashChange?.error)
+        assertEquals(BigInteger.ZERO, vm.state.value.adjustments)
+
+        vm.saveCashChange("alice")
+        runCurrent()
+        assertEquals(attempts.first(), attempts.last())
+        assertEquals(95_000L, attempts.last().first)
+        assertNull(vm.state.value.cashChange)
+        assertEquals(BigInteger("-5000"), vm.state.value.adjustments)
+    }
+
     private object Balances : InitialBalanceRepository {
+        override suspend fun adjustments(uid: String): BigInteger = BigInteger.ZERO
+        override suspend fun adjust(uid: String, targetCents: Long, operationId: String): Unit = error("Ajuste inesperado")
+        override suspend fun correct(uid: String, original: InitialBalance, cents: Long, operationId: String): Unit =
+            error("Corrección inesperada")
+
         override suspend fun load(uid: String) = InitialBalance(100_000, LocalDate.of(2024, 1, 1))
         override suspend fun create(uid: String, balance: InitialBalance) = error("El saldo ya existe")
     }

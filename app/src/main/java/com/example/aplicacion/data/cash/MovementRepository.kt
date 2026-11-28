@@ -6,7 +6,9 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.Transaction
 import java.time.LocalDate
+import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.tasks.await
 
@@ -51,6 +53,7 @@ class FirebaseMovementRepository @Inject constructor(
             firestore.runTransaction { transaction ->
                 if (!transaction.get(reference).exists()) {
                     transaction.set(reference, movement.fields())
+                    transaction.touchCash(firestore, uid)
                 }
             }.await()
         } catch (error: FirebaseFirestoreException) {
@@ -72,6 +75,7 @@ class FirebaseMovementRepository @Inject constructor(
                     replacement -> true // El primer intento pudo guardarse antes de perder la respuesta.
                     original -> {
                         transaction.update(reference, replacement.fields() + ("revision" to checkNotNull(revision)))
+                        transaction.touchCash(firestore, uid)
                         true
                     }
                     else -> false
@@ -105,6 +109,7 @@ class FirebaseMovementRepository @Inject constructor(
                         .collection("movimientosEliminados").document(movement.id)
                     transaction.set(marker, mapOf("eliminado" to true))
                     transaction.delete(reference)
+                    transaction.touchCash(firestore, uid)
                     true
                 }
             }
@@ -130,4 +135,12 @@ class FirebaseMovementRepository @Inject constructor(
 
     private fun collection(uid: String) =
         firestore.collection("usuarios").document(uid).collection("movimientos")
+}
+
+internal fun FirebaseFirestore.cashVersion(uid: String) =
+    collection("usuarios").document(uid).collection("efectivo").document("version")
+
+/** Invalida las lecturas previas de efectivo en la misma escritura que cambia su importe. */
+internal fun Transaction.touchCash(firestore: FirebaseFirestore, uid: String) {
+    set(firestore.cashVersion(uid), mapOf("revision" to UUID.randomUUID().toString()))
 }

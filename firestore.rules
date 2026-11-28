@@ -1,6 +1,20 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function owns(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function validRevision(revision) {
+      return revision is string && revision.matches('[a-f0-9-]{36}');
+    }
+    function balancePath(uid) {
+      return /databases/$(database)/documents/usuarios/$(uid)/efectivo/saldoInicial;
+    }
+    function cashVersionChanged(uid) {
+      let path = /databases/$(database)/documents/usuarios/$(uid)/efectivo/version;
+      return existsAfter(path)
+        && (!exists(path) || getAfter(path).data.revision != get(path).data.revision);
+    }
     // El perfil y el saldo inicial tienen permisos independientes.
     match /usuarios/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
@@ -28,16 +42,17 @@ service cloud.firestore {
           && data.nota is string && data.nota.size() <= 500;
       }
       allow read: if request.auth != null && request.auth.uid == uid;
-      allow delete: if request.auth != null && request.auth.uid == uid && existsAfter(deletionMarker());
+      allow delete: if request.auth != null && request.auth.uid == uid && existsAfter(deletionMarker())
+        && cashVersionChanged(uid);
       allow create: if request.auth != null && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['centimos', 'dia', 'categoria', 'nota'])
-        && validMovement();
+        && validMovement() && cashVersionChanged(uid);
       allow update: if request.auth != null && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['centimos', 'dia', 'categoria', 'nota', 'revision'])
         && request.resource.data.revision is string
         && request.resource.data.revision.matches('[a-f0-9-]{36}')
         && request.resource.data.revision != resource.data.get('revision', '')
-        && validMovement();
+        && validMovement() && cashVersionChanged(uid);
     }
     // Reserva el identificador eliminado para que un reintento de alta no lo reactive.
     match /usuarios/{uid}/movimientosEliminados/{movementId} {
@@ -48,6 +63,21 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['eliminado'])
         && request.resource.data.eliminado == true
         && exists(movement()) && !existsAfter(movement());
+    }
+    match /usuarios/{uid}/efectivo/version {
+      allow get: if owns(uid);
+      allow create, update: if owns(uid)
+        && exists(balancePath(uid))
+        && request.resource.data.keys().hasOnly(['revision'])
+        && validRevision(request.resource.data.revision);
+    }
+    match /usuarios/{uid}/ajustesEfectivo/{operationId} {
+      allow read: if owns(uid);
+      allow create: if owns(uid) && validRevision(operationId)
+        && exists(balancePath(uid)) && cashVersionChanged(uid)
+        && request.resource.data.keys().hasOnly(['diferenciaCentimos'])
+        && request.resource.data.diferenciaCentimos is string
+        && request.resource.data.diferenciaCentimos.matches('0|-?[1-9][0-9]{0,99}');
     }
     match /usuarios/{uid}/efectivo/saldoInicial {
       allow get: if request.auth != null && request.auth.uid == uid;
@@ -60,6 +90,11 @@ service cloud.firestore {
         && request.resource.data.dia <= 2932896
         // El servidor admite el día vigente en UTC+14; la app valida con la fecha local.
         && request.resource.data.dia * 86400000 <= (request.time + duration.value(14, 'h')).toMillis();
+      allow update: if owns(uid) && cashVersionChanged(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['centimos', 'revision'])
+        && request.resource.data.centimos is int
+        && validRevision(request.resource.data.revision)
+        && request.resource.data.revision != resource.data.get('revision', '');
     }
   }
 }

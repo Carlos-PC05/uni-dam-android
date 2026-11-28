@@ -1,14 +1,18 @@
 package com.example.aplicacion.data.auth
 
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.aplicacion.data.cash.CashChanged
 import com.example.aplicacion.data.cash.FilePendingMovementStore
 import com.example.aplicacion.data.cash.FirebaseInitialBalanceRepository
 import com.example.aplicacion.data.cash.FirebaseMovementRepository
 import com.example.aplicacion.data.cash.MovementChanged
 import com.example.aplicacion.data.cash.MovementRejected
+import com.example.aplicacion.data.cash.MovementRepository
 import com.example.aplicacion.model.Movement
 import com.example.aplicacion.model.MovementCategory
 import com.example.aplicacion.model.InitialBalance
+import com.example.aplicacion.model.cashCents
+import com.example.aplicacion.model.cashFlow
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
@@ -21,6 +25,7 @@ import kotlinx.coroutines.tasks.await
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.math.BigInteger
 import java.time.LocalDate
 import java.util.UUID
 
@@ -41,8 +46,8 @@ class FirebaseAuthRepositoryTest {
             useEmulator("127.0.0.1", 8080)
         }
         val repo = FirebaseAuthRepository(auth, db)
-        val cash = FirebaseInitialBalanceRepository(db)
         val movements = FirebaseMovementRepository(db)
+        val cash = FirebaseInitialBalanceRepository(db, movements)
         val email = "test-${UUID.randomUUID()}@example.com"
         val password = "prueba segura 123@"
         try {
@@ -118,6 +123,48 @@ class FirebaseAuthRepositoryTest {
             repo.signIn(email, password)
             assertEquals(profile, repo.loadProfile())
             assertEquals(balance, cash.load(firstUid))
+            suspend fun cashCents() = checkNotNull(cash.load(firstUid))
+                .cashCents(movements.load(firstUid), cash.adjustments(firstUid))
+
+            val correctionId = UUID.randomUUID().toString()
+            cash.correct(firstUid, balance, 100_000, correctionId)
+            cash.correct(firstUid, balance, 100_000, correctionId)
+            assertEquals(balance.date, cash.load(firstUid)?.date)
+            assertEquals(BigInteger("150000"), cashCents())
+            val correctedBalance = checkNotNull(cash.load(firstUid))
+            cash.correct(firstUid, correctedBalance, 110_000, UUID.randomUUID().toString())
+            assertEquals(BigInteger("160000"), cashCents())
+
+            val expense = remaining.copy(id = UUID.randomUUID().toString(), cents = 70_000, category = MovementCategory.FOOD)
+            val competingReads = object : MovementRepository by movements {
+                override suspend fun load(uid: String): List<Movement> {
+                    val previous = movements.load(uid)
+                    movements.create(uid, expense)
+                    return previous
+                }
+            }
+            val adjustmentId = UUID.randomUUID().toString()
+            try {
+                FirebaseInitialBalanceRepository(db, competingReads).adjust(firstUid, 85_000, adjustmentId)
+                fail("Un movimiento entre la lectura y el guardado debe invalidar el cálculo")
+            } catch (_: CashChanged) { }
+            assertEquals(BigInteger.ZERO, cash.adjustments(firstUid))
+            assertEquals(BigInteger("90000"), cashCents())
+            val flow = movements.load(firstUid).cashFlow()
+            cash.adjust(firstUid, 85_000, adjustmentId)
+            assertEquals(BigInteger("-5000"), cash.adjustments(firstUid))
+            assertEquals(BigInteger("85000"), cashCents())
+            assertEquals(flow, movements.load(firstUid).cashFlow())
+
+            movements.create(firstUid, expense.copy(id = UUID.randomUUID().toString(), cents = 2_000))
+            cash.adjust(firstUid, 85_000, adjustmentId)
+            assertEquals(BigInteger("83000"), cashCents())
+            movements.update(firstUid, expense, expense.copy(cents = 71_000, revision = UUID.randomUUID().toString()))
+            assertEquals(BigInteger("82000"), cashCents())
+            cash.adjust(firstUid, 0, UUID.randomUUID().toString())
+            assertEquals(BigInteger.ZERO, cashCents())
+            cash.adjust(firstUid, -100, UUID.randomUUID().toString())
+            assertEquals(BigInteger("-100"), cashCents())
             repo.signOut()
             repo.register("second-$email", password)
             assertNotEquals(firstUid, repo.userId)
@@ -128,13 +175,16 @@ class FirebaseAuthRepositoryTest {
             assertEquals(emptyList<Movement>(), movements.load(secondUid))
             val foreignOperations: List<suspend () -> Unit> = listOf(
                 { movements.load(firstUid) },
+                { cash.adjustments(firstUid) },
+                { cash.adjust(firstUid, 0, UUID.randomUUID().toString()) },
+                { cash.correct(firstUid, correctedBalance, 0, UUID.randomUUID().toString()) },
                 { movements.update(firstUid, remaining, corrected.copy(id = remaining.id)) },
                 { movements.delete(firstUid, remaining) },
             )
             for (operation in foreignOperations) {
                 try {
                     operation()
-                    fail("Otra cuenta no puede acceder a los movimientos anteriores")
+                    fail("Otra cuenta no puede acceder al efectivo ni a los movimientos anteriores")
                 } catch (error: FirebaseFirestoreException) {
                     assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, error.code)
                 }
