@@ -1,12 +1,16 @@
 package com.example.aplicacion.ui.auth
 
 import com.example.aplicacion.data.auth.AuthRepository
+import com.example.aplicacion.data.cash.CashRepository
+import com.example.aplicacion.data.cash.CashSnapshot
 import com.example.aplicacion.data.cash.InitialBalanceRepository
-import com.example.aplicacion.data.cash.PendingMovementStore
+import com.example.aplicacion.data.cash.PendingCashChange
+import com.example.aplicacion.data.cash.PendingCashStore
 import com.example.aplicacion.model.InitialBalance
 import com.example.aplicacion.ui.inicio.InitialBalanceViewModel
 import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.compose.viewModel
+import java.math.BigInteger
 import java.time.LocalDate
 import com.example.aplicacion.model.UserProfile
 import com.example.aplicacion.ui.navigation.VestaApp
@@ -103,14 +107,28 @@ class AuthScreenTest {
         }
         val vm = AuthViewModel(remote)
         var aliceBalance: InitialBalance? = null
-        val balances = object : InitialBalanceRepository {
+        var aliceMovement: Movement? = null
+        var aliceAdjustment = BigInteger.ZERO
+        val balances = object : InitialBalanceRepository, CashRepository {
+            override suspend fun snapshot(uid: String): CashSnapshot =
+                if (uid == "alice") CashSnapshot(aliceBalance, listOfNotNull(aliceMovement), aliceAdjustment)
+                else CashSnapshot(null)
+
+            override suspend fun adjust(uid: String, targetCents: Long, operationId: String) {
+                assertEquals("alice", uid)
+                assertEquals(0L, targetCents)
+                aliceAdjustment = BigInteger.valueOf(1_250)
+            }
+
+            override suspend fun correct(uid: String, original: InitialBalance, cents: Long, operationId: String): Unit =
+                error("Corrección inesperada")
+
             override suspend fun load(uid: String): InitialBalance? =
                 if (uid == "alice") aliceBalance else null
 
             override suspend fun create(uid: String, balance: InitialBalance): InitialBalance =
                 error("El recorrido solo consulta el saldo")
         }
-        var aliceMovement: Movement? = null
         val movementRepository = object : MovementRepository {
             override suspend fun load(uid: String): List<Movement> =
                 if (uid == "alice") listOfNotNull(aliceMovement) else emptyList()
@@ -131,7 +149,12 @@ class AuthScreenTest {
                 aliceMovement = null
             }
         }
-        val pendingStore = object : PendingMovementStore {
+        val pendingStore = object : PendingCashStore {
+            private var change: PendingCashChange? = null
+            override suspend fun loadChange(uid: String) = change
+            override suspend fun saveChange(uid: String, change: PendingCashChange) { this.change = change }
+            override suspend fun clearChange(uid: String) { change = null }
+
             override suspend fun load(uid: String): Movement? = null
             override suspend fun save(uid: String, movement: Movement) = error("El recorrido solo consulta movimientos")
             override suspend fun clear(uid: String) = error("El recorrido solo consulta movimientos")
@@ -175,6 +198,11 @@ class AuthScreenTest {
         compose.onNodeWithText("Inicio").performClick()
         compose.onNodeWithText("-12,50", substring = true).assertExists()
         compose.onNodeWithText("Configura tu saldo inicial").assertDoesNotExist()
+        compose.onNodeWithText("Ajustar efectivo").performScrollTo().performClick()
+        compose.onNodeWithText("Efectivo real (€)").performScrollTo().performTextInput("0")
+        compose.onNodeWithText("Guardar").performScrollTo().performClick()
+        compose.onNodeWithText("-12,50", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Ajustar efectivo").assertExists()
         compose.onNodeWithText("Inversiones").performClick()
         compose.onNodeWithText("Ajustes").performClick()
         compose.onNodeWithText("alice@example.com").assertExists()

@@ -2,11 +2,13 @@ package com.example.aplicacion.ui.movimientos
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.aplicacion.data.cash.InitialBalanceRepository
+import com.example.aplicacion.data.cash.CashChanged
+import com.example.aplicacion.data.cash.CashRepository
 import com.example.aplicacion.data.cash.MovementChanged
 import com.example.aplicacion.data.cash.MovementRejected
 import com.example.aplicacion.data.cash.MovementRepository
-import com.example.aplicacion.data.cash.PendingMovementStore
+import com.example.aplicacion.data.cash.PendingCashChange
+import com.example.aplicacion.data.cash.PendingCashStore
 import com.example.aplicacion.model.InitialBalance
 import com.example.aplicacion.model.Movement
 import com.example.aplicacion.model.MovementCategory
@@ -14,6 +16,7 @@ import com.example.aplicacion.ui.inicio.calendarDateFormat
 import com.example.aplicacion.ui.inicio.parseCents
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.math.BigDecimal
+import java.math.BigInteger
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.UUID
@@ -48,9 +51,24 @@ sealed interface CorrectionAction {
     data object Completed : CorrectionAction
 }
 
+enum class CashChangeKind { CorrectInitial, AdjustCash }
+
+data class CashChangeForm(
+    val kind: CashChangeKind,
+    val amount: String,
+    val error: String? = null,
+    val amountError: String? = null,
+    val operationId: String? = null,
+    val originalBalance: InitialBalance? = null,
+)
+
 data class MovementsState(
     val balance: InitialBalance? = null,
     val movements: List<Movement>? = null,
+    val adjustments: BigInteger = BigInteger.ZERO,
+    // Una escritura de movimientos puede dejar desactualizados los ajustes de la última lectura.
+    val cashNeedsRefresh: Boolean = false,
+    val cashChange: CashChangeForm? = null,
     val month: YearMonth = YearMonth.now(),
     val category: MovementCategory? = null,
     val form: MovementForm = MovementForm(),
@@ -60,6 +78,9 @@ data class MovementsState(
     val error: String? = null,
     val loadError: String? = null,
 ) {
+    val cashReady: Boolean
+        get() = !busy && balance != null && movements != null && loadError == null && !cashNeedsRefresh
+
     val visibleMovements: List<Movement>
         get() = movements.orEmpty().filter {
             YearMonth.from(it.date) == month && (category == null || it.category == category)
@@ -69,8 +90,8 @@ data class MovementsState(
 @HiltViewModel
 class MovementsViewModel @Inject constructor(
     private val repository: MovementRepository,
-    private val balances: InitialBalanceRepository,
-    private val pendingStore: PendingMovementStore,
+    private val balances: CashRepository,
+    private val pendingStore: PendingCashStore,
 ) : ViewModel() {
     private val _state = MutableStateFlow(MovementsState())
     val state = _state.asStateFlow()
@@ -88,10 +109,112 @@ class MovementsViewModel @Inject constructor(
                 )
             }
         }
-        val balance = withTimeout(30_000) { balances.load(uid) }
-        _state.update { it.copy(balance = balance) }
-        val movements = if (balance == null) emptyList() else withTimeout(30_000) { repository.load(uid) }
-        _state.update { it.copy(movements = movements) }
+        val cashChange = pendingStore.loadChange(uid)
+        if (cashChange != null && _state.value.cashChange?.operationId != cashChange.id) {
+            _state.update {
+                it.copy(cashChange = CashChangeForm(
+                    kind = if (cashChange.original == null) CashChangeKind.AdjustCash else CashChangeKind.CorrectInitial,
+                    amount = BigDecimal.valueOf(cashChange.cents, 2).toPlainString(),
+                    error = "Hay un cambio pendiente. Reintenta para confirmarlo.",
+                    operationId = cashChange.id,
+                    originalBalance = cashChange.original,
+                ))
+            }
+        }
+        refreshCash(uid)
+    }
+
+    private suspend fun refreshCash(uid: String) = withTimeout(30_000) {
+        val cash = balances.snapshot(uid)
+        _state.update {
+            it.copy(balance = cash.balance, movements = cash.movements, adjustments = cash.adjustments, cashNeedsRefresh = false)
+        }
+    }
+
+    fun openCashChange(kind: CashChangeKind) = _state.update {
+        val balance = it.balance
+        if (!it.cashReady || balance == null || it.cashChange != null) it
+        else it.copy(cashChange = CashChangeForm(
+            kind,
+            if (kind == CashChangeKind.CorrectInitial) BigDecimal.valueOf(balance.cents, 2).toPlainString() else "",
+            originalBalance = balance.takeIf { kind == CashChangeKind.CorrectInitial },
+        ))
+    }
+
+    fun editCashChange(amount: String) = _state.update {
+        val form = it.cashChange
+        if (it.busy || form == null || form.operationId != null) it
+        else it.copy(cashChange = form.copy(amount = amount, amountError = null))
+    }
+
+    fun closeCashChange() = _state.update {
+        if (it.busy || it.cashChange?.operationId != null) it else it.copy(cashChange = null)
+    }
+
+    fun saveCashChange(uid: String) {
+        val state = _state.value
+        val balance = state.balance ?: return
+        val form = state.cashChange ?: return
+        if (!state.cashReady) return
+        val cents = parseCents(form.amount.trim())
+        if (cents == null) {
+            _state.update { it.copy(cashChange = form.copy(amountError = "Introduce un importe válido con hasta dos decimales.")) }
+            return
+        }
+        val operationId = form.operationId ?: UUID.randomUUID().toString()
+        val correction = form.kind == CashChangeKind.CorrectInitial
+        val original = (form.originalBalance ?: balance).takeIf { correction }
+        _state.update {
+            it.copy(cashChange = form.copy(
+                operationId = operationId,
+                originalBalance = original,
+                error = null,
+            ))
+        }
+        perform("No se ha podido confirmar el cambio. Puedes reintentar.", onError = ::cashChangeError) {
+            pendingStore.saveChange(uid, PendingCashChange(operationId, cents, original))
+            try {
+                withTimeout(30_000) {
+                    if (original == null) balances.adjust(uid, cents, operationId)
+                    else balances.correct(uid, original, cents, operationId)
+                }
+            } catch (_: CashChanged) {
+                pendingStore.clearChange(uid)
+                _state.update {
+                    it.copy(cashChange = form.copy(
+                        operationId = null,
+                        originalBalance = null,
+                        error = if (correction) "El saldo inicial cambió. Consulta el importe actualizado antes de guardar."
+                            else "El efectivo cambió durante el cálculo. Reintenta con el mismo importe.",
+                    ))
+                }
+                if (correction) refreshCashAfterChange(uid)
+                return@perform
+            }
+            pendingStore.clearChange(uid)
+            _state.update { it.copy(cashChange = null) }
+            refreshCashAfterChange(uid)
+        }
+    }
+
+    private fun cashChangeError(message: String?) = _state.update {
+        it.copy(cashChange = it.cashChange?.copy(error = message))
+    }
+
+    private suspend fun refreshCashAfterChange(uid: String) {
+        try {
+            refreshCash(uid)
+        } catch (_: TimeoutCancellationException) {
+            cashRefreshFailed()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            cashRefreshFailed()
+        }
+    }
+
+    private fun cashRefreshFailed() = _state.update {
+        it.copy(movements = null, loadError = "No se ha podido actualizar el efectivo.")
     }
 
     fun selectMonth(month: YearMonth) = _state.update { it.copy(month = month) }
@@ -132,6 +255,7 @@ class MovementsViewModel @Inject constructor(
             _state.update {
                 it.copy(
                     awaitingConfirmation = false,
+                    cashNeedsRefresh = true,
                     movements = it.movements.orEmpty().filterNot { saved -> saved.id == movement.id } + movement,
                     month = YearMonth.from(movement.date),
                     form = MovementForm(),
@@ -187,6 +311,7 @@ class MovementsViewModel @Inject constructor(
             _state.update { current ->
                 current.copy(
                     correction = correction.copy(action = CorrectionAction.Completed, error = null),
+                    cashNeedsRefresh = true,
                     movements = current.movements.orEmpty().map { if (it.id == replacement.id) replacement else it },
                 )
             }
@@ -203,6 +328,7 @@ class MovementsViewModel @Inject constructor(
             _state.update { current ->
                 current.copy(
                     correction = correction.copy(action = CorrectionAction.Completed, error = null),
+                    cashNeedsRefresh = true,
                     movements = current.movements.orEmpty().filterNot { it.id == correction.original.id },
                 )
             }
@@ -251,6 +377,7 @@ class MovementsViewModel @Inject constructor(
         failure: String,
         loading: Boolean = false,
         correcting: Boolean = false,
+        onError: ((String?) -> Unit)? = null,
         action: suspend () -> Unit,
     ) {
         if (_state.value.busy) return
@@ -258,6 +385,7 @@ class MovementsViewModel @Inject constructor(
             when {
                 loading -> _state.update { it.copy(loadError = message) }
                 correcting -> correctionError(message)
+                onError != null -> onError(message)
                 else -> _state.update { it.copy(error = message) }
             }
         }

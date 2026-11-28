@@ -19,6 +19,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.aplicacion.model.InitialBalance
 import com.example.aplicacion.model.MovementCategory
+import com.example.aplicacion.model.cashCents
 import com.example.aplicacion.model.cashFlow
 import com.example.aplicacion.ui.inicio.calendarDateFormat
 import java.math.BigDecimal
@@ -36,9 +37,9 @@ fun CashSummary(
     onRetry: () -> Unit,
 ) {
     CashStatus(state, onRetry)
-    state.movements?.let { movements ->
+    state.movements?.takeIf { !state.cashNeedsRefresh && state.loadError == null }?.let { movements ->
         Text("Efectivo", style = MaterialTheme.typography.titleLarge)
-        Text(euros(BigInteger.valueOf(balance.cents) + movements.cashFlow().net),
+        Text(euros(balance.cashCents(movements, state.adjustments)),
             style = MaterialTheme.typography.headlineMedium)
         MonthSelector(state.month, balance, onMonth)
         val flow = movements.cashFlow(state.month)
@@ -46,6 +47,61 @@ fun CashSummary(
         CashBar("Ingresos", flow.income, max, MaterialTheme.colorScheme.primary)
         CashBar("Gastos", flow.expenses, max, MaterialTheme.colorScheme.tertiary)
         Text("Flujo de caja: ${if (flow.net.signum() > 0) "+" else ""}${euros(flow.net)}")
+    }
+}
+
+@Composable
+fun CashBalanceActions(
+    state: MovementsState,
+    onOpen: (CashChangeKind) -> Unit,
+    onAmountChange: (String) -> Unit,
+    onSave: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val balance = state.balance ?: return
+    val form = state.cashChange
+    val ready = state.cashReady
+    if (form == null) {
+        Button(onClick = { onOpen(CashChangeKind.CorrectInitial) }, enabled = ready) {
+            Text("Corregir saldo inicial")
+        }
+        Button(onClick = { onOpen(CashChangeKind.AdjustCash) }, enabled = ready) {
+            Text("Ajustar efectivo")
+        }
+    } else {
+        val correcting = form.kind == CashChangeKind.CorrectInitial
+        Text(
+            if (correcting) "Corregir saldo inicial" else "Ajustar efectivo",
+            style = MaterialTheme.typography.titleLarge,
+        )
+        if (correcting) {
+            Text("Importe inicial actual: ${euros(BigInteger.valueOf(balance.cents))}")
+            Text("La fecha inicial se conserva.")
+        } else {
+            Text("Indica cuánto efectivo tienes ahora.")
+        }
+        OutlinedTextField(
+            value = form.amount,
+            onValueChange = onAmountChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(if (correcting) "Nuevo importe inicial (€)" else "Efectivo real (€)") },
+            supportingText = { Text(form.amountError ?: "Admite cero y cantidades negativas.") },
+            isError = form.amountError != null,
+            singleLine = true,
+            enabled = !state.busy,
+            readOnly = form.operationId != null,
+        )
+        form.error?.let { CashError(it) }
+        Button(onClick = onSave, enabled = ready) {
+            Text(when {
+                state.busy -> "Guardando…"
+                form.operationId != null -> "Reintentar guardado"
+                else -> "Guardar"
+            })
+        }
+        if (form.operationId == null) {
+            TextButton(onClick = onClose, enabled = !state.busy) { Text("Cerrar formulario") }
+        }
     }
 }
 

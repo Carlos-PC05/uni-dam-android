@@ -21,6 +21,7 @@ import com.example.aplicacion.ui.auth.*
 import com.example.aplicacion.ui.inicio.HomeScreen
 import com.example.aplicacion.ui.inicio.InitialBalanceViewModel
 import com.example.aplicacion.ui.ajustes.ProfileScreen
+import com.example.aplicacion.ui.movimientos.CashBalanceActions
 import com.example.aplicacion.ui.movimientos.CashStatus
 import com.example.aplicacion.ui.movimientos.CashSummary
 import com.example.aplicacion.ui.movimientos.CorrectionAction
@@ -137,7 +138,7 @@ private fun MainNavigation(
                 LaunchedEffect(profile.uid) {
                     if (cashState.balance == null) homeViewModel.load(profile.uid)
                 }
-                LaunchedEffect(balanceState.balance) {
+                LaunchedEffect(profile.uid, balanceState.balance != null) {
                     if (balanceState.balance != null) {
                         movements.state.first { !it.busy }
                         movements.load(profile.uid)
@@ -153,7 +154,16 @@ private fun MainNavigation(
                         onRetry = { homeViewModel.load(profile.uid) },
                         onProfile = { nav.navigate(Settings) },
                         cashSummary = { balance ->
-                            CashSummary(balance, cashState, movements::selectMonth) { movements.load(profile.uid) }
+                            CashBalanceActions(
+                                state = cashState,
+                                onOpen = movements::openCashChange,
+                                onAmountChange = movements::editCashChange,
+                                onSave = { movements.saveCashChange(profile.uid) },
+                                onClose = movements::closeCashChange,
+                            )
+                            CashSummary(cashState.balance ?: balance, cashState, movements::selectMonth) {
+                                movements.load(profile.uid)
+                            }
                         },
                     )
                 }
