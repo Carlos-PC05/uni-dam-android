@@ -9,6 +9,9 @@ import com.example.aplicacion.data.cash.InitialBalanceRepository
 import com.example.aplicacion.data.cash.FirebaseMovementRepository
 import com.example.aplicacion.data.cash.MovementRepository
 import com.example.aplicacion.data.cash.PendingCashStore
+import com.example.aplicacion.data.investment.FirebaseInvestmentRepository
+import com.example.aplicacion.data.investment.InvestmentRepository
+import com.example.aplicacion.data.investment.PendingInvestmentStore
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
@@ -39,6 +42,12 @@ abstract class AuthModule {
 
     @Binds
     abstract fun bindPendingCashStore(store: FilePendingCashStore): PendingCashStore
+
+    @Binds
+    abstract fun bindInvestmentRepository(repository: FirebaseInvestmentRepository): InvestmentRepository
+
+    @Binds
+    abstract fun bindPendingInvestmentStore(store: FilePendingCashStore): PendingInvestmentStore
 
     companion object {
         /** Recupera Authentication, que conserva la sesión entre aperturas. */

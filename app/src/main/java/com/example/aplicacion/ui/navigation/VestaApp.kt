@@ -1,5 +1,6 @@
 package com.example.aplicacion.ui.navigation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -21,6 +22,10 @@ import com.example.aplicacion.ui.auth.*
 import com.example.aplicacion.ui.inicio.HomeScreen
 import com.example.aplicacion.ui.inicio.InitialBalanceViewModel
 import com.example.aplicacion.ui.ajustes.ProfileScreen
+import com.example.aplicacion.ui.inversiones.InvestmentDetailScreen
+import com.example.aplicacion.ui.inversiones.InvestmentFormScreen
+import com.example.aplicacion.ui.inversiones.InvestmentsScreen
+import com.example.aplicacion.ui.inversiones.InvestmentsViewModel
 import com.example.aplicacion.ui.movimientos.CashBalanceActions
 import com.example.aplicacion.ui.movimientos.CashStatus
 import com.example.aplicacion.ui.movimientos.CashSummary
@@ -37,6 +42,7 @@ fun VestaApp(
     viewModel: AuthViewModel = hiltViewModel(),
     balanceViewModel: @Composable () -> InitialBalanceViewModel = { hiltViewModel() },
     cashViewModel: @Composable (NavBackStackEntry) -> MovementsViewModel = { hiltViewModel(it) },
+    investmentViewModel: @Composable (NavBackStackEntry) -> InvestmentsViewModel = { hiltViewModel(it) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     when (state.access) {
@@ -44,7 +50,7 @@ fun VestaApp(
         AccessStatus.SIGNED_OUT -> AuthNavigation(state, viewModel)
         AccessStatus.INCOMPLETE -> CompleteProfileScreen(state, viewModel::updateName, viewModel::completeProfile, viewModel::signOut)
         AccessStatus.READY -> state.profile?.let { profile ->
-            key(profile.uid) { MainNavigation(profile, viewModel::signOut, balanceViewModel, cashViewModel) }
+            key(profile.uid) { MainNavigation(profile, viewModel::signOut, balanceViewModel, cashViewModel, investmentViewModel) }
         }
     }
 }
@@ -96,6 +102,7 @@ private fun MainNavigation(
     onSignOut: () -> Unit,
     balanceViewModel: @Composable () -> InitialBalanceViewModel,
     cashViewModel: @Composable (NavBackStackEntry) -> MovementsViewModel,
+    investmentViewModel: @Composable (NavBackStackEntry) -> InvestmentsViewModel,
 ) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
@@ -105,12 +112,13 @@ private fun MainNavigation(
         entry?.destination?.hasRoute<Movements>() == true ||
             entry?.destination?.hasRoute<NewMovement>() == true ||
             entry?.destination?.hasRoute<EditMovement>() == true -> 1
-        entry?.destination?.hasRoute<Investments>() == true -> 2
+        entry?.destination?.hasRoute<Investments>() == true ||
+            entry?.destination?.hasRoute<InvestmentDetail>() == true -> 2
         entry?.destination?.hasRoute<Settings>() == true -> 3
         else -> 0
     }
     Scaffold(bottomBar = {
-        NavigationBar {
+        if (entry?.destination?.hasRoute<NewInvestment>() != true) NavigationBar {
             labels.forEachIndexed { index, label ->
                 NavigationBarItem(selected = selected == index,
                     icon = { Icon(painterResource(icons[index]), contentDescription = null) },
@@ -243,7 +251,60 @@ private fun MainNavigation(
                     }
                 }
             }
-            composable<Investments> { PendingScreen("Inversiones") }
+            composable<Investments> { listEntry ->
+                val investments = investmentViewModel(listEntry)
+                val investmentState by investments.state.collectAsStateWithLifecycle()
+                val listVisible = entry == listEntry
+                LaunchedEffect(profile.uid, listVisible) {
+                    if (listVisible) {
+                        investments.state.first { !it.busy }
+                        investments.load(profile.uid)
+                    }
+                }
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    InvestmentsScreen(
+                        state = investmentState,
+                        onAdd = { nav.navigate(NewInvestment) { launchSingleTop = true } },
+                        onOpen = { nav.navigate(InvestmentDetail(it)) { launchSingleTop = true } },
+                        onRetry = { investments.load(profile.uid) },
+                        modifier = Modifier.widthIn(max = 720.dp).fillMaxSize(),
+                    )
+                }
+            }
+            composable<NewInvestment> { formEntry ->
+                val investments = investmentViewModel(formEntry)
+                val investmentState by investments.state.collectAsStateWithLifecycle()
+                LaunchedEffect(profile.uid) { investments.loadForm(profile.uid) }
+                LaunchedEffect(investmentState.confirmedId, investmentState.busy) {
+                    val id = investmentState.confirmedId
+                    if (id != null && !investmentState.busy && nav.currentBackStackEntry == formEntry) {
+                        nav.navigate(InvestmentDetail(id)) { popUpTo<NewInvestment> { inclusive = true } }
+                    }
+                }
+                BackHandler(enabled = investmentState.busy) {}
+                ScrollableContent {
+                    InvestmentFormScreen(
+                        state = investmentState,
+                        onEdit = investments::edit,
+                        onSave = { investments.save(profile.uid) },
+                        onRetry = { investments.loadForm(profile.uid) },
+                        onBack = { nav.popBackStack() },
+                    )
+                }
+            }
+            composable<InvestmentDetail> { detailEntry ->
+                val id = detailEntry.toRoute<InvestmentDetail>().id
+                val investments = investmentViewModel(detailEntry)
+                val investmentState by investments.state.collectAsStateWithLifecycle()
+                LaunchedEffect(profile.uid, id) { investments.load(profile.uid, id) }
+                ScrollableContent {
+                    InvestmentDetailScreen(
+                        state = investmentState,
+                        onRetry = { investments.load(profile.uid, id) },
+                        onBack = { nav.popBackStack() },
+                    )
+                }
+            }
             composable<Settings> { ScrollableContent { ProfileScreen(profile, onSignOut) } }
         }
     }
@@ -254,17 +315,5 @@ private fun MainNavigation(
 private fun ScrollableContent(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) { content() }
-    }
-}
-
-/** Identifica expresamente un destino cuya funcionalidad pertenece a otro ticket. */
-@Composable
-private fun PendingScreen(title: String) {
-    ScrollableContent {
-        Column(Modifier.padding(24.dp)) {
-            Text(title, style = MaterialTheme.typography.headlineMedium)
-            Spacer(Modifier.height(16.dp))
-            Text("Pendiente de implementación. Esta sección se incorporará en su ticket correspondiente.")
-        }
     }
 }

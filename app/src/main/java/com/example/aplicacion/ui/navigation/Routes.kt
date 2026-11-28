@@ -11,3 +11,5 @@ import kotlinx.serialization.Serializable
 @Serializable object Settings
 @Serializable object NewMovement
 @Serializable data class EditMovement(val id: String)
+@Serializable object NewInvestment
+@Serializable data class InvestmentDetail(val id: String)

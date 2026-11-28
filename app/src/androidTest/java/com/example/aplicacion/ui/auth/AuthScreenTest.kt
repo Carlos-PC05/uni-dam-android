@@ -6,6 +6,10 @@ import com.example.aplicacion.data.cash.CashSnapshot
 import com.example.aplicacion.data.cash.InitialBalanceRepository
 import com.example.aplicacion.data.cash.PendingCashChange
 import com.example.aplicacion.data.cash.PendingCashStore
+import com.example.aplicacion.data.investment.InvestmentRejected
+import com.example.aplicacion.data.investment.InvestmentRepository
+import com.example.aplicacion.data.investment.PendingInvestmentStore
+import com.example.aplicacion.model.Investment
 import com.example.aplicacion.model.InitialBalance
 import com.example.aplicacion.ui.inicio.InitialBalanceViewModel
 import androidx.compose.runtime.remember
@@ -14,6 +18,7 @@ import java.math.BigInteger
 import java.time.LocalDate
 import com.example.aplicacion.model.UserProfile
 import com.example.aplicacion.ui.navigation.VestaApp
+import com.example.aplicacion.ui.inversiones.InvestmentsViewModel
 import com.example.aplicacion.data.cash.MovementRepository
 import com.example.aplicacion.model.Movement
 import com.example.aplicacion.model.MovementCategory
@@ -159,6 +164,30 @@ class AuthScreenTest {
             override suspend fun save(uid: String, movement: Movement) = error("El recorrido solo consulta movimientos")
             override suspend fun clear(uid: String) = error("El recorrido solo consulta movimientos")
         }
+        val investments = mutableMapOf<String, Investment>()
+        val investmentRepository = object : InvestmentRepository {
+            private var rejectFirstSave = true
+
+            override suspend fun list(uid: String) = listOfNotNull(investments[uid])
+            override suspend fun find(uid: String, id: String) = investments[uid]?.takeIf { it.id == id }
+            override suspend fun create(uid: String, investment: Investment) {
+                if (rejectFirstSave) {
+                    rejectFirstSave = false
+                    throw InvestmentRejected(IllegalArgumentException("Rechazo simulado"))
+                }
+                investments[uid] = investment
+            }
+        }
+        val pendingInvestments = object : PendingInvestmentStore {
+            private val pending = mutableMapOf<String, Investment>()
+            override suspend fun loadInvestment(uid: String) = pending[uid]
+            override suspend fun saveInvestment(uid: String, investment: Investment) {
+                pending[uid] = investment
+            }
+            override suspend fun clearInvestment(uid: String) {
+                pending.remove(uid)
+            }
+        }
         compose.setContent {
             AplicacionTheme {
                 VestaApp(
@@ -167,6 +196,11 @@ class AuthScreenTest {
                     cashViewModel = { graph ->
                         viewModel(viewModelStoreOwner = graph) {
                             MovementsViewModel(movementRepository, balances, pendingStore)
+                        }
+                    },
+                    investmentViewModel = { entry ->
+                        viewModel(viewModelStoreOwner = entry) {
+                            InvestmentsViewModel(investmentRepository, pendingInvestments)
                         }
                     },
                 )
@@ -204,6 +238,24 @@ class AuthScreenTest {
         compose.onNodeWithText("-12,50", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Ajustar efectivo").assertExists()
         compose.onNodeWithText("Inversiones").performClick()
+        compose.onNodeWithText("Todavía no tienes inversiones registradas.").assertExists()
+        compose.onNodeWithText("Registrar inversión").performClick()
+        compose.onNodeWithText("Nombre").performTextInput("Compra de prueba")
+        compose.onNodeWithText("Fecha de compra (dd/mm/aaaa)").performScrollTo().performTextInput("01/01/2024")
+        compose.onNodeWithText("Importe de compra (€)").performScrollTo().performTextInput("100,25")
+        compose.onNodeWithText("Fecha de valoración (dd/mm/aaaa)").performScrollTo().performTextInput("01/01/2024")
+        compose.onNodeWithText("Valor actual (€)").performScrollTo().performTextInput("80")
+        compose.onNodeWithText("Las fechas coinciden", substring = true).assertExists()
+        compose.onNodeWithText("Guardar inversión").performScrollTo().performClick()
+        compose.onNodeWithText("Firestore rechazó la inversión", substring = true).assertExists()
+        compose.onNode(hasSetTextAction() and hasText("Compra de prueba")).assertIsEnabled()
+        compose.onNodeWithText("Guardar inversión").performScrollTo().performClick()
+        compose.onNodeWithText("Detalle de inversión").assertExists()
+        compose.onNodeWithText("Compra de prueba").assertExists()
+        compose.onNodeWithText("100,25", substring = true).assertExists()
+        compose.onNodeWithText("Valoración más reciente").assertDoesNotExist()
+        compose.onNodeWithText("Volver a Inversiones").performScrollTo().performClick()
+        compose.onNodeWithText("Compra de prueba").assertExists()
         compose.onNodeWithText("Ajustes").performClick()
         compose.onNodeWithText("alice@example.com").assertExists()
         compose.onNodeWithText("Cerrar sesión").performClick()

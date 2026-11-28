@@ -5,6 +5,10 @@ import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
+import com.example.aplicacion.data.investment.PendingInvestmentStore
+import com.example.aplicacion.model.Investment
+import com.example.aplicacion.model.InvestmentType
+import com.example.aplicacion.model.Valuation
 import com.example.aplicacion.model.InitialBalance
 import com.example.aplicacion.model.Movement
 import com.example.aplicacion.model.MovementCategory
@@ -39,7 +43,7 @@ interface PendingCashStore {
 @Singleton
 class FilePendingCashStore @Inject constructor(
     @ApplicationContext private val context: Context,
-) : PendingCashStore {
+) : PendingCashStore, PendingInvestmentStore {
     private val key: SecretKey by lazy {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         keyStore.getKey(KEY_ALIAS, null) as? SecretKey
@@ -95,6 +99,38 @@ class FilePendingCashStore @Inject constructor(
     }
 
     override suspend fun clearChange(uid: String) = delete(uid, "cash-change")
+
+    override suspend fun loadInvestment(uid: String): Investment? =
+        read(uid, "investment")?.let { data ->
+            Investment(
+                id = data.getString("id"),
+                name = data.getString("nombre"),
+                type = InvestmentType.valueOf(data.getString("tipo")),
+                ticker = data.optString("ticker").ifEmpty { null },
+                purchase = data.getJSONObject("compra").toValuation(),
+                current = data.optJSONObject("actual")?.toValuation(),
+            )
+        }
+
+    override suspend fun saveInvestment(uid: String, investment: Investment) =
+        write(uid, "investment", JSONObject()
+            .put("id", investment.id)
+            .put("nombre", investment.name)
+            .put("tipo", investment.type.name)
+            .put("ticker", investment.ticker)
+            .put("compra", investment.purchase.toJson())
+            .put("actual", investment.current?.toJson()))
+
+    override suspend fun clearInvestment(uid: String) = delete(uid, "investment")
+
+    private fun Valuation.toJson() = JSONObject()
+        .put("dia", date.toEpochDay())
+        .put("centimos", cents)
+
+    private fun JSONObject.toValuation() = Valuation(
+        LocalDate.ofEpochDay(getLong("dia")),
+        getLong("centimos"),
+    )
 
     private suspend fun read(uid: String, kind: String): JSONObject? = withContext(Dispatchers.IO) {
         val file = file(uid, kind)
