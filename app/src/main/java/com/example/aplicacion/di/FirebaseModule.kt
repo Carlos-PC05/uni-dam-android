@@ -2,6 +2,8 @@ package com.example.aplicacion.di
 
 import com.example.aplicacion.data.repository.AuthRepository
 import com.example.aplicacion.data.repository.FirebaseAuthRepository
+import com.example.aplicacion.data.repository.FirebaseSaldoRepository
+import com.example.aplicacion.data.repository.SaldoRepository
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import dagger.Module
@@ -30,5 +32,11 @@ object FirebaseModule {
     @Singleton
     fun proveerAuthRepository(auth: FirebaseAuth, firestore: FirebaseFirestore): AuthRepository {
         return FirebaseAuthRepository(auth, firestore)
+    }
+
+    @Provides
+    @Singleton
+    fun proveerSaldoRepository(firestore: FirebaseFirestore): SaldoRepository {
+        return FirebaseSaldoRepository(firestore)
     }
 }
