@@ -45,6 +45,18 @@ class RegistroViewModelTest {
     }
 
     @Test
+    fun corregirLaContrasenaBorraElErrorDeRepeticion() {
+        rellenarFormulario()
+        viewModel.cambiarRepetida("1234567")
+        viewModel.registrar()
+        assertNotNull(viewModel.estado.value.errorRepetida)
+
+        viewModel.cambiarContrasena("1234567")
+
+        assertNull(viewModel.estado.value.errorRepetida)
+    }
+
+    @Test
     fun registroCorrectoGuardaElNombreSinEspacios() = runTest {
         rellenarFormulario()
 

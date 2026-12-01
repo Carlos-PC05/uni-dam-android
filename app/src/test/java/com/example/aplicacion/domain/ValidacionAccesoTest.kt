@@ -1,11 +1,11 @@
-package com.example.aplicacion.ui.auth
+package com.example.aplicacion.domain
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-class ValidacionTest {
+class ValidacionAccesoTest {
 
     @Test
     fun nombreVacioOSoloEspaciosEsInvalido() {

@@ -146,6 +146,15 @@ fun MensajeError(mensaje: String) {
 }
 
 @Composable
+fun MensajeInformativo(mensaje: String) {
+    Text(
+        text = mensaje,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+    )
+}
+
+@Composable
 fun BotonPrincipal(texto: String, cargando: Boolean, onClick: () -> Unit) {
     Button(
         onClick = onClick,

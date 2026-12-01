@@ -7,6 +7,7 @@ import com.example.aplicacion.ui.auth.MainDispatcherRule
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -49,6 +50,19 @@ class SesionViewModelTest {
         viewModel.comprobar()
         advanceUntilIdle()
         assertEquals(EstadoSesion.Conectado(ana), viewModel.estado.value)
+    }
+
+    @Test
+    fun desdeElErrorSePuedeVolverAlLogin() = runTest {
+        repositorio.usuarioConectado = ana
+        repositorio.error = AuthError("Tu sesión ya no es válida. Vuelve a iniciar sesión.")
+        val viewModel = SesionViewModel(repositorio)
+        advanceUntilIdle()
+
+        viewModel.salir()
+
+        assertTrue(repositorio.sesionCerrada)
+        assertEquals(EstadoSesion.SinSesion, viewModel.estado.value)
     }
 
     @Test

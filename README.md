@@ -19,8 +19,13 @@ compartido hay que coordinarlo con el equipo para no sobrescribir las de otras r
   `usuarios/{uid}` con un único campo, `nombreCompleto`.
 - Las reglas solo dejan leer y escribir el perfil propio y exigen un nombre no
   vacío de hasta 100 caracteres. El perfil no se puede borrar desde la app.
-- Si la cuenta se crea pero el perfil no llega a guardarse, se cierra la sesión.
-  Al volver a registrarse con el mismo correo y contraseña se completa el registro.
+- Si cualquier paso del login o del registro falla o se cancela, no queda ninguna
+  sesión abierta. Si la cuenta se creó pero el perfil no llegó a guardarse, volver a
+  registrarse con el mismo correo y contraseña completa el registro.
+- «¿Has olvidado tu contraseña?» envía el correo de recuperación de Authentication
+  al correo escrito, sin revelar si existe una cuenta con él.
+- Si al abrir la app no se puede comprobar la sesión, se ofrece reintentar o volver
+  a iniciar sesión con otra cuenta.
 
 ## Saldo inicial
 
@@ -38,6 +43,7 @@ compartido hay que coordinarlo con el equipo para no sobrescribir las de otras r
 2. Cerrar la app y volver a abrirla: la sesión sigue abierta.
 3. Borrar los datos de la app e iniciar sesión con la misma cuenta: se recupera el perfil.
 4. Contraseña incorrecta o correo ya registrado: aparece el mensaje y el formulario se conserva.
+   «¿Has olvidado tu contraseña?» con el correo escrito muestra el aviso de envío.
 5. Modo avión al registrarse o entrar: aviso de conexión sin dar el acceso por bueno.
 6. Con una cuenta nueva, Inicio pide el saldo inicial: probar un importe negativo,
    uno con tres decimales y una fecha futura (el selector no la deja elegir).

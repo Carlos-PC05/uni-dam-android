@@ -15,6 +15,7 @@ import com.example.aplicacion.ui.componentes.BotonPrincipal
 import com.example.aplicacion.ui.componentes.CampoContrasena
 import com.example.aplicacion.ui.componentes.CampoTexto
 import com.example.aplicacion.ui.componentes.MensajeError
+import com.example.aplicacion.ui.componentes.MensajeInformativo
 import com.example.aplicacion.ui.componentes.PantallaAcceso
 
 @Composable
@@ -50,9 +51,20 @@ fun LoginScreen(
             habilitado = !estado.cargando
         )
 
+        TextButton(
+            onClick = viewModel::recuperarContrasena,
+            enabled = !estado.cargando
+        ) {
+            Text("¿Has olvidado tu contraseña?")
+        }
+
         val mensaje = estado.mensajeError
         if (mensaje != null) {
             MensajeError(mensaje)
+        }
+        val aviso = estado.avisoRecuperacion
+        if (aviso != null) {
+            MensajeInformativo(aviso)
         }
 
         BotonPrincipal(texto = "Entrar", cargando = estado.cargando, onClick = viewModel::entrar)

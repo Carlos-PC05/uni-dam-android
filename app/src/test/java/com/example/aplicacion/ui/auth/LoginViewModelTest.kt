@@ -83,6 +83,40 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun recuperarContrasenaSinCorreoValidoNoLlamaAFirebase() {
+        viewModel.cambiarCorreo("ana@")
+
+        viewModel.recuperarContrasena()
+
+        assertNotNull(viewModel.estado.value.errorCorreo)
+        assertEquals(0, repositorio.llamadasRecuperacion)
+    }
+
+    @Test
+    fun recuperarContrasenaMuestraElAvisoSinRevelarSiExisteLaCuenta() = runTest {
+        viewModel.cambiarCorreo(" ana@correo.com ")
+
+        viewModel.recuperarContrasena()
+        advanceUntilIdle()
+
+        assertEquals("ana@correo.com", repositorio.ultimoCorreo)
+        assertEquals(AVISO_RECUPERACION, viewModel.estado.value.avisoRecuperacion)
+        assertFalse(viewModel.estado.value.cargando)
+    }
+
+    @Test
+    fun falloAlRecuperarMuestraElError() = runTest {
+        repositorio.error = AuthError("No hay conexión.")
+        viewModel.cambiarCorreo("ana@correo.com")
+
+        viewModel.recuperarContrasena()
+        advanceUntilIdle()
+
+        assertEquals("No hay conexión.", viewModel.estado.value.mensajeError)
+        assertNull(viewModel.estado.value.avisoRecuperacion)
+    }
+
+    @Test
     fun escribirBorraElMensajeDeError() = runTest {
         repositorio.error = AuthError("No hay conexión.")
         viewModel.cambiarCorreo("ana@correo.com")

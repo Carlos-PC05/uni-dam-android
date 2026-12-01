@@ -1,4 +1,4 @@
-package com.example.aplicacion.ui.auth
+package com.example.aplicacion.domain
 
 const val LONGITUD_MAXIMA_NOMBRE = 100
 const val LONGITUD_MINIMA_CONTRASENA = 6

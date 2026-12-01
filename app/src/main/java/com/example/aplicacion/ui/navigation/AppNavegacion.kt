@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -17,6 +18,7 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -45,7 +47,8 @@ fun AppNavegacion(sesionViewModel: SesionViewModel = hiltViewModel()) {
         is EstadoSesion.Comprobando -> PantallaCarga()
         is EstadoSesion.Error -> PantallaErrorSesion(
             mensaje = actual.mensaje,
-            onReintentar = { sesionViewModel.comprobar() }
+            onReintentar = { sesionViewModel.comprobar() },
+            onSalir = { sesionViewModel.salir() }
         )
         is EstadoSesion.SinSesion -> NavegacionAcceso(onEntrar = { sesionViewModel.entrar(it) })
         is EstadoSesion.Conectado -> NavegacionPrincipal(usuario = actual.usuario)
@@ -144,7 +147,9 @@ private fun irASeccion(navController: NavHostController, ruta: String) {
 @Composable
 fun PantallaCarga() {
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .safeDrawingPadding(),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -154,10 +159,11 @@ fun PantallaCarga() {
 }
 
 @Composable
-fun PantallaErrorSesion(mensaje: String, onReintentar: () -> Unit) {
+fun PantallaErrorSesion(mensaje: String, onReintentar: () -> Unit, onSalir: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .safeDrawingPadding()
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -165,6 +171,9 @@ fun PantallaErrorSesion(mensaje: String, onReintentar: () -> Unit) {
         Text(mensaje, color = MaterialTheme.colorScheme.error)
         Button(onClick = onReintentar) {
             Text("Reintentar")
+        }
+        TextButton(onClick = onSalir) {
+            Text("Iniciar sesión con otra cuenta")
         }
     }
 }

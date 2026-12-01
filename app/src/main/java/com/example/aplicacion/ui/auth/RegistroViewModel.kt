@@ -4,6 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.aplicacion.data.repository.AuthError
 import com.example.aplicacion.data.repository.AuthRepository
+import com.example.aplicacion.domain.validarContrasenaNueva
+import com.example.aplicacion.domain.validarCorreo
+import com.example.aplicacion.domain.validarNombre
+import com.example.aplicacion.domain.validarRepeticion
 import com.example.aplicacion.model.Usuario
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -44,7 +48,9 @@ class RegistroViewModel @Inject constructor(
     }
 
     fun cambiarContrasena(valor: String) {
-        _estado.update { it.copy(contrasena = valor, errorContrasena = null, mensajeError = null) }
+        _estado.update {
+            it.copy(contrasena = valor, errorContrasena = null, errorRepetida = null, mensajeError = null)
+        }
     }
 
     fun cambiarRepetida(valor: String) {
