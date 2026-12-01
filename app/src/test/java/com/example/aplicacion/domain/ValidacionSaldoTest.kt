@@ -1,4 +1,4 @@
-package com.example.aplicacion.ui.inicio
+package com.example.aplicacion.domain
 
 import java.time.LocalDate
 import org.junit.Assert.assertNotNull

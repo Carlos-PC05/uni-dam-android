@@ -1,4 +1,4 @@
-package com.example.aplicacion.ui.inicio
+package com.example.aplicacion.domain
 
 import com.example.aplicacion.model.parsearCentimos
 import java.time.LocalDate

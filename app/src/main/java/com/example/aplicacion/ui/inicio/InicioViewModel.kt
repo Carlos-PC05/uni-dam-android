@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.aplicacion.data.repository.ErrorRemoto
 import com.example.aplicacion.data.repository.SaldoRepository
+import com.example.aplicacion.domain.validarFechaInicial
+import com.example.aplicacion.domain.validarImporte
 import com.example.aplicacion.model.SaldoInicial
 import com.example.aplicacion.model.parsearCentimos
 import dagger.hilt.android.lifecycle.HiltViewModel
