@@ -7,6 +7,47 @@ Antes de compilar, descarga `google-services.json` desde la configuración del
 proyecto Firebase para la app Android `com.example.aplicacion` y colócalo en
 `app/google-services.json`. Este archivo se mantiene local y no se sube a Git.
 
+En la consola del proyecto Firebase deben estar activados Authentication con
+**Correo electrónico/contraseña** y Firestore Database. Las reglas de
+`firestore.rules` se prueban con el emulador; antes de publicarlas en el proyecto
+compartido hay que coordinarlo con el equipo para no sobrescribir las de otras ramas.
+
+## Acceso y perfil
+
+- Registro con nombre completo, correo y contraseña (mínimo 6 caracteres).
+- Authentication gestiona el correo y la contraseña. Firestore guarda el perfil en
+  `usuarios/{uid}` con un único campo, `nombreCompleto`.
+- Las reglas solo dejan leer y escribir el perfil propio y exigen un nombre no
+  vacío de hasta 100 caracteres. El perfil no se puede borrar desde la app.
+- Si cualquier paso del login o del registro falla o se cancela, no queda ninguna
+  sesión abierta. Si la cuenta se creó pero el perfil no llegó a guardarse, volver a
+  registrarse con el mismo correo y contraseña completa el registro.
+- «¿Has olvidado tu contraseña?» envía el correo de recuperación de Authentication
+  al correo escrito, sin revelar si existe una cuenta con él.
+- Si al abrir la app no se puede comprobar la sesión, se ofrece reintentar o volver
+  a iniciar sesión con otra cuenta.
+
+### Demostración
+
+1. Registrar una cuenta: se abre Inicio con el nombre y Ajustes muestra nombre y correo.
+2. Cerrar la app y volver a abrirla: la sesión sigue abierta.
+3. Borrar los datos de la app e iniciar sesión con la misma cuenta: se recupera el perfil.
+4. Contraseña incorrecta o correo ya registrado: aparece el mensaje y el formulario se conserva.
+   «¿Has olvidado tu contraseña?» con el correo escrito muestra el aviso de envío.
+5. Modo avión al registrarse o entrar: aviso de conexión sin dar el acceso por bueno.
+6. Movimientos e Inversiones aparecen como secciones pendientes.
+
+## Pruebas
+
+- Unitarias: `./gradlew :app:testDebugUnitTest`.
+- Reglas de Firestore con dos usuarios, contra el emulador local (necesita Node 22 y Java 21):
+
+  ```
+  cd firebase-tests
+  npm install
+  npm test
+  ```
+
 ## Integración continua
 
 Los PR hacia `main` ejecutan compilación, pruebas unitarias, Android Lint y

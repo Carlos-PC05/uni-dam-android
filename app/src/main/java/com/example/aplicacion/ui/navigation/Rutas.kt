@@ -1,0 +1,26 @@
+package com.example.aplicacion.ui.navigation
+
+import com.example.aplicacion.R
+
+object Rutas {
+    const val LOGIN = "login"
+    const val REGISTRO = "registro"
+    const val INICIO = "inicio"
+    const val MOVIMIENTOS = "movimientos"
+    const val INVERSIONES = "inversiones"
+    const val AJUSTES = "ajustes"
+}
+
+data class Seccion(
+    val ruta: String,
+    val titulo: String,
+    val icono: Int
+)
+
+// BARRA DE NAVEGACIÓN
+val SECCIONES = listOf(
+    Seccion(Rutas.INICIO, "Inicio", R.drawable.ic_inicio),
+    Seccion(Rutas.MOVIMIENTOS, "Movimientos", R.drawable.ic_movimientos),
+    Seccion(Rutas.INVERSIONES, "Inversiones", R.drawable.ic_inversiones),
+    Seccion(Rutas.AJUSTES, "Ajustes", R.drawable.ic_ajustes)
+)
