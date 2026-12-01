@@ -23,6 +23,7 @@ private const val TIEMPO_MAXIMO = 15_000L
 private const val SIN_CONEXION = "No hay conexión. Comprueba la red y vuelve a intentarlo."
 private const val ERROR_GENERICO = "Algo ha fallado. Vuelve a intentarlo."
 private const val CREDENCIALES_INCORRECTAS = "Correo o contraseña incorrectos."
+private const val SESION_NO_VALIDA = "Tu sesión ya no es válida. Vuelve a iniciar sesión."
 private const val REGISTRO_INCOMPLETO =
     "Tu registro no llegó a completarse. Vuelve a registrarte con el mismo correo y contraseña."
 
@@ -44,25 +45,46 @@ class FirebaseAuthRepository(
     }
 
     override suspend fun iniciarSesion(correo: String, contrasena: String): Usuario {
-        val uid = entrar(correo, contrasena)
-        val usuario = leerPerfil(uid, correoDeLaCuenta(correo))
-        if (usuario == null) {
-            auth.signOut()
-            throw AuthError(REGISTRO_INCOMPLETO)
+        return cerrarSesionSiFalla {
+            val uid = entrar(correo, contrasena)
+            val usuario = leerPerfil(uid, correoDeLaCuenta(correo))
+            if (usuario == null) {
+                throw AuthError(REGISTRO_INCOMPLETO)
+            }
+            usuario
         }
-        return usuario
     }
 
     override suspend fun registrar(nombre: String, correo: String, contrasena: String): Usuario {
-        val uid = crearCuenta(correo, contrasena)
-        val datos = mapOf(CAMPO_NOMBRE to nombre)
-        try {
+        return cerrarSesionSiFalla {
+            val uid = crearCuenta(correo, contrasena)
+            val datos = mapOf(CAMPO_NOMBRE to nombre)
             remoto { perfil(uid).set(datos).await() }
-        } catch (e: AuthError) {
+            Usuario(uid, nombre, correoDeLaCuenta(correo))
+        }
+    }
+
+    override suspend fun recuperarContrasena(correo: String) {
+        auth.useAppLanguage()
+        try {
+            remoto { auth.sendPasswordResetEmail(correo).await() }
+        } catch (e: CuentaNoEncontradaError) {
+            // NO SE REVELA SI LA CUENTA EXISTE
+        }
+    }
+
+    override fun cerrarSesion() {
+        auth.signOut()
+    }
+
+    // SIN SESIONES A MEDIAS: también si se cancela la operación
+    private suspend fun <T> cerrarSesionSiFalla(accion: suspend () -> T): T {
+        try {
+            return accion()
+        } catch (e: Exception) {
             auth.signOut()
             throw e
         }
-        return Usuario(uid, nombre, correoDeLaCuenta(correo))
     }
 
     private suspend fun entrar(correo: String, contrasena: String): String {
@@ -160,13 +182,19 @@ class FirebaseAuthRepository(
             return AuthError(CREDENCIALES_INCORRECTAS)
         }
         if (e is FirebaseAuthInvalidUserException) {
-            return AuthError(CREDENCIALES_INCORRECTAS)
+            return CuentaNoEncontradaError()
         }
         if (e is FirebaseAuthException && e.errorCode.contains("PASSWORD")) {
             return AuthError("La contraseña no cumple los requisitos de seguridad.")
         }
         if (e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.UNAVAILABLE) {
             return AuthError(SIN_CONEXION)
+        }
+        if (e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+            return AuthError(SESION_NO_VALIDA)
+        }
+        if (e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.UNAUTHENTICATED) {
+            return AuthError(SESION_NO_VALIDA)
         }
         return AuthError(ERROR_GENERICO)
     }

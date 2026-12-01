@@ -16,6 +16,8 @@ class FakeAuthRepository : AuthRepository {
 
     var llamadasLogin = 0
     var llamadasRegistro = 0
+    var llamadasRecuperacion = 0
+    var sesionCerrada = false
     var ultimoCorreo = ""
     var ultimoNombre = ""
 
@@ -37,6 +39,16 @@ class FakeAuthRepository : AuthRepository {
         ultimoCorreo = correo
         responder()
         return Usuario("uid-1", nombre, correo)
+    }
+
+    override suspend fun recuperarContrasena(correo: String) {
+        llamadasRecuperacion++
+        ultimoCorreo = correo
+        responder()
+    }
+
+    override fun cerrarSesion() {
+        sesionCerrada = true
     }
 
     private suspend fun responder() {
