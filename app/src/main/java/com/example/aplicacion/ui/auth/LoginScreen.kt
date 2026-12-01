@@ -45,9 +45,20 @@ fun LoginScreen(
             habilitado = !estado.cargando
         )
 
+        TextButton(
+            onClick = viewModel::recuperarContrasena,
+            enabled = !estado.cargando
+        ) {
+            Text("¿Has olvidado tu contraseña?")
+        }
+
         val mensaje = estado.mensajeError
         if (mensaje != null) {
             MensajeError(mensaje)
+        }
+        val aviso = estado.avisoRecuperacion
+        if (aviso != null) {
+            MensajeInformativo(aviso)
         }
 
         BotonPrincipal(texto = "Entrar", cargando = estado.cargando, onClick = viewModel::entrar)
