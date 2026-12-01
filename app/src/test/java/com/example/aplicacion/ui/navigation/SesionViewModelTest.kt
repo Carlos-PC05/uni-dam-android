@@ -66,6 +66,24 @@ class SesionViewModelTest {
     }
 
     @Test
+    fun cerrarSesionYEntrarConOtraCuentaNoConservaLaAnterior() = runTest {
+        repositorio.usuarioConectado = ana
+        val viewModel = SesionViewModel(repositorio)
+        advanceUntilIdle()
+        assertEquals(EstadoSesion.Conectado(ana), viewModel.estado.value)
+
+        viewModel.salir()
+
+        assertTrue(repositorio.sesionCerrada)
+        assertEquals(EstadoSesion.SinSesion, viewModel.estado.value)
+
+        val beto = Usuario("uid-2", "Beto Ruiz", "beto@correo.com")
+        viewModel.entrar(beto)
+
+        assertEquals(EstadoSesion.Conectado(beto), viewModel.estado.value)
+    }
+
+    @Test
     fun entrarTrasElLoginMuestraLaPartePrivada() = runTest {
         val viewModel = SesionViewModel(repositorio)
         advanceUntilIdle()
