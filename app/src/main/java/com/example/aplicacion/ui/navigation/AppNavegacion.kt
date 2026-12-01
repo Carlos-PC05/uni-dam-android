@@ -51,7 +51,10 @@ fun AppNavegacion(sesionViewModel: SesionViewModel = hiltViewModel()) {
             onSalir = { sesionViewModel.salir() }
         )
         is EstadoSesion.SinSesion -> NavegacionAcceso(onEntrar = { sesionViewModel.entrar(it) })
-        is EstadoSesion.Conectado -> NavegacionPrincipal(usuario = actual.usuario)
+        is EstadoSesion.Conectado -> NavegacionPrincipal(
+            usuario = actual.usuario,
+            onCerrarSesion = { sesionViewModel.salir() }
+        )
     }
 }
 
@@ -77,7 +80,7 @@ fun NavegacionAcceso(onEntrar: (Usuario) -> Unit) {
 
 // CON SESIÓN
 @Composable
-fun NavegacionPrincipal(usuario: Usuario) {
+fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
     val navController = rememberNavController()
     val entradaActual by navController.currentBackStackEntryAsState()
     val rutaActual = entradaActual?.destination?.route
@@ -127,7 +130,9 @@ fun NavegacionPrincipal(usuario: Usuario) {
                     composable(Rutas.INICIO) { InicioScreen(usuario = usuario) }
                     composable(Rutas.MOVIMIENTOS) { PendienteScreen(titulo = "Movimientos") }
                     composable(Rutas.INVERSIONES) { PendienteScreen(titulo = "Inversiones") }
-                    composable(Rutas.AJUSTES) { AjustesScreen(usuario = usuario) }
+                    composable(Rutas.AJUSTES) {
+                        AjustesScreen(usuario = usuario, onCerrarSesion = onCerrarSesion)
+                    }
                 }
             }
         }

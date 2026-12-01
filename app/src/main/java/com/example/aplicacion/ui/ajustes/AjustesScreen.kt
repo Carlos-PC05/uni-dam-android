@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -16,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.example.aplicacion.model.Usuario
 
 @Composable
-fun AjustesScreen(usuario: Usuario) {
+fun AjustesScreen(usuario: Usuario, onCerrarSesion: () -> Unit) {
     Column(
         modifier = Modifier
             .widthIn(max = 600.dp)
@@ -39,9 +40,17 @@ fun AjustesScreen(usuario: Usuario) {
         }
 
         Text(
-            text = "Pendiente: recordatorio diario y cierre de sesión.",
+            text = "Pendiente: recordatorio diario.",
             style = MaterialTheme.typography.bodyMedium
         )
+
+        // CERRAR SESIÓN
+        OutlinedButton(
+            onClick = onCerrarSesion,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Cerrar sesión")
+        }
     }
 }
 

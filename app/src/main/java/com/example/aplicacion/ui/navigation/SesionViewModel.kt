@@ -51,7 +51,7 @@ class SesionViewModel @Inject constructor(
         _estado.value = EstadoSesion.Conectado(usuario)
     }
 
-    // SALIDA DESDE EL ERROR DE SESIÓN
+    // CERRAR SESIÓN: también desde el error al arrancar
     fun salir() {
         repositorio.cerrarSesion()
         _estado.value = EstadoSesion.SinSesion
