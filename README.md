@@ -22,6 +22,16 @@ compartido hay que coordinarlo con el equipo para no sobrescribir las de otras r
 - Si la cuenta se crea pero el perfil no llega a guardarse, se cierra la sesión.
   Al volver a registrarse con el mismo correo y contraseña se completa el registro.
 
+## Saldo inicial
+
+- Antes de operar con el efectivo, Inicio pide el importe y la fecha inicial.
+  El importe admite cero y negativos con hasta dos decimales; la fecha no puede ser futura.
+- El saldo representa el efectivo al comienzo del día elegido. Se guarda en
+  `usuarios/{uid}/efectivo/saldoInicial` con `centimos` y `dia` (días desde 1970-01-01).
+- Hay un único saldo por usuario. Se crea con una transacción: si ya existe, se
+  devuelve el guardado y no se sobrescribe, así que repetir el guardado no lo duplica.
+- Mientras no hay movimientos, el efectivo de Inicio coincide con el saldo inicial.
+
 ### Demostración
 
 1. Registrar una cuenta: se abre Inicio con el nombre y Ajustes muestra nombre y correo.
@@ -29,7 +39,11 @@ compartido hay que coordinarlo con el equipo para no sobrescribir las de otras r
 3. Borrar los datos de la app e iniciar sesión con la misma cuenta: se recupera el perfil.
 4. Contraseña incorrecta o correo ya registrado: aparece el mensaje y el formulario se conserva.
 5. Modo avión al registrarse o entrar: aviso de conexión sin dar el acceso por bueno.
-6. Movimientos e Inversiones aparecen como secciones pendientes.
+6. Con una cuenta nueva, Inicio pide el saldo inicial: probar un importe negativo,
+   uno con tres decimales y una fecha futura (el selector no la deja elegir).
+7. Guardar el saldo: Inicio muestra el efectivo y la fecha. Al reabrir la app se mantiene.
+8. Modo avión al guardar: aviso de conexión y el formulario se conserva.
+9. Movimientos e Inversiones aparecen como secciones pendientes.
 
 ## Pruebas
 
