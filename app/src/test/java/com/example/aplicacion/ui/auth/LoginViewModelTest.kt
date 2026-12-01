@@ -105,15 +105,40 @@ class LoginViewModelTest {
     }
 
     @Test
-    fun falloAlRecuperarMuestraElError() = runTest {
+    fun falloAlRecuperarMuestraElErrorYConservaElFormulario() = runTest {
         repositorio.error = AuthError("No hay conexión.")
         viewModel.cambiarCorreo("ana@correo.com")
+        viewModel.cambiarContrasena("123456")
 
         viewModel.recuperarContrasena()
         advanceUntilIdle()
 
-        assertEquals("No hay conexión.", viewModel.estado.value.mensajeError)
+        val estado = viewModel.estado.value
+        assertEquals("No hay conexión.", estado.mensajeError)
+        assertNull(estado.avisoRecuperacion)
+        assertEquals("ana@correo.com", estado.correo)
+        assertEquals("123456", estado.contrasena)
+        assertNull(estado.usuario)
+    }
+
+    @Test
+    fun repetirLaRecuperacionLimpiaElAvisoAnterior() = runTest {
+        viewModel.cambiarCorreo("ana@correo.com")
+        viewModel.recuperarContrasena()
+        advanceUntilIdle()
+        assertEquals(AVISO_RECUPERACION, viewModel.estado.value.avisoRecuperacion)
+
+        val servidor = CompletableDeferred<Unit>()
+        repositorio.esperaServidor = servidor
+        viewModel.recuperarContrasena()
+
         assertNull(viewModel.estado.value.avisoRecuperacion)
+        assertTrue(viewModel.estado.value.cargando)
+
+        servidor.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(AVISO_RECUPERACION, viewModel.estado.value.avisoRecuperacion)
+        assertEquals(2, repositorio.llamadasRecuperacion)
     }
 
     @Test

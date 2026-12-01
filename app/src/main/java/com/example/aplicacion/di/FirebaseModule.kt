@@ -25,6 +25,7 @@ object FirebaseModule {
     @Provides
     @Singleton
     fun proveerFirestore(): FirebaseFirestore {
+        // Configurada en AplicacionApp.onCreate
         return FirebaseFirestore.getInstance()
     }
 

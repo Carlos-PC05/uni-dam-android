@@ -7,16 +7,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.aplicacion.model.Usuario
 
 @Composable
-fun AjustesScreen(usuario: Usuario) {
+fun AjustesScreen(usuario: Usuario, onCerrarSesion: () -> Unit) {
+    var confirmandoCierre by rememberSaveable { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .widthIn(max = 600.dp)
@@ -39,8 +48,39 @@ fun AjustesScreen(usuario: Usuario) {
         }
 
         Text(
-            text = "Pendiente: recordatorio diario y cierre de sesión.",
+            text = "Pendiente: recordatorio diario.",
             style = MaterialTheme.typography.bodyMedium
+        )
+
+        // CERRAR SESIÓN
+        OutlinedButton(
+            onClick = { confirmandoCierre = true },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Cerrar sesión")
+        }
+    }
+
+    if (confirmandoCierre) {
+        AlertDialog(
+            onDismissRequest = { confirmandoCierre = false },
+            title = { Text("¿Cerrar sesión?") },
+            text = { Text("Para volver a entrar tendrás que escribir tu correo y contraseña.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmandoCierre = false
+                        onCerrarSesion()
+                    }
+                ) {
+                    Text("Cerrar sesión")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmandoCierre = false }) {
+                    Text("Cancelar")
+                }
+            }
         )
     }
 }

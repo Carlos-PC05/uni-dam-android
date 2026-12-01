@@ -26,6 +26,10 @@ compartido hay que coordinarlo con el equipo para no sobrescribir las de otras r
   al correo escrito, sin revelar si existe una cuenta con él.
 - Si al abrir la app no se puede comprobar la sesión, se ofrece reintentar o volver
   a iniciar sesión con otra cuenta.
+- «Cerrar sesión» (en Ajustes) cierra la sesión de Authentication y vuelve al login.
+  La parte privada tiene su propia navegación, así que Atrás no vuelve a ella, y sus
+  ViewModel se descartan. Firestore no guarda caché en disco y los datos se leen
+  siempre del servidor, de modo que otra cuenta no ve nada de la anterior.
 
 ### Demostración
 
@@ -34,8 +38,11 @@ compartido hay que coordinarlo con el equipo para no sobrescribir las de otras r
 3. Borrar los datos de la app e iniciar sesión con la misma cuenta: se recupera el perfil.
 4. Contraseña incorrecta o correo ya registrado: aparece el mensaje y el formulario se conserva.
    «¿Has olvidado tu contraseña?» con el correo escrito muestra el aviso de envío.
-5. Modo avión al registrarse o entrar: aviso de conexión sin dar el acceso por bueno.
-6. Movimientos e Inversiones aparecen como secciones pendientes.
+5. Modo avión al registrarse, entrar o recuperar la contraseña: aviso de conexión
+   sin dar el acceso por bueno y sin perder el formulario.
+6. Ajustes → Cerrar sesión: vuelve al login y Atrás sale de la app. Entrar con una
+   segunda cuenta muestra solo sus datos; la primera recupera su perfil en otro dispositivo.
+7. Movimientos e Inversiones aparecen como secciones pendientes.
 
 ## Pruebas
 
