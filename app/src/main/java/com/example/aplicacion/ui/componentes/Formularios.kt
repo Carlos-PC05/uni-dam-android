@@ -1,4 +1,4 @@
-package com.example.aplicacion.ui.auth
+package com.example.aplicacion.ui.componentes
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,7 +71,8 @@ fun CampoTexto(
     etiqueta: String,
     error: String?,
     habilitado: Boolean,
-    tipoTeclado: KeyboardType = KeyboardType.Text
+    tipoTeclado: KeyboardType = KeyboardType.Text,
+    ayuda: String? = null
 ) {
     OutlinedTextField(
         value = valor,
@@ -81,6 +82,8 @@ fun CampoTexto(
         supportingText = {
             if (error != null) {
                 Text(error)
+            } else if (ayuda != null) {
+                Text(ayuda)
             }
         },
         singleLine = true,
