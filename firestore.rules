@@ -1,0 +1,26 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function esPropietario(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // PERFIL VÁLIDO
+    function perfilValido() {
+      let datos = request.resource.data;
+      return datos.keys().hasOnly(['nombreCompleto'])
+        && datos.nombreCompleto is string
+        && datos.nombreCompleto.trim().size() > 0
+        && datos.nombreCompleto.size() <= 100;
+    }
+
+    // PERFIL PRIVADO
+    match /usuarios/{uid} {
+      allow read: if esPropietario(uid);
+      allow create, update: if esPropietario(uid) && perfilValido();
+      allow delete: if false;
+    }
+  }
+}
