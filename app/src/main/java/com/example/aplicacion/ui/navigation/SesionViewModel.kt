@@ -1,0 +1,53 @@
+package com.example.aplicacion.ui.navigation
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.aplicacion.data.repository.AuthError
+import com.example.aplicacion.data.repository.AuthRepository
+import com.example.aplicacion.model.Usuario
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+sealed interface EstadoSesion {
+    data object Comprobando : EstadoSesion
+    data object SinSesion : EstadoSesion
+    data class Error(val mensaje: String) : EstadoSesion
+    data class Conectado(val usuario: Usuario) : EstadoSesion
+}
+
+@HiltViewModel
+class SesionViewModel @Inject constructor(
+    private val repositorio: AuthRepository
+) : ViewModel() {
+
+    private val _estado = MutableStateFlow<EstadoSesion>(EstadoSesion.Comprobando)
+    val estado: StateFlow<EstadoSesion> = _estado.asStateFlow()
+
+    init {
+        comprobar()
+    }
+
+    fun comprobar() {
+        _estado.value = EstadoSesion.Comprobando
+        viewModelScope.launch {
+            try {
+                val usuario = repositorio.usuarioActual()
+                if (usuario == null) {
+                    _estado.value = EstadoSesion.SinSesion
+                } else {
+                    _estado.value = EstadoSesion.Conectado(usuario)
+                }
+            } catch (e: AuthError) {
+                _estado.value = EstadoSesion.Error(e.mensaje)
+            }
+        }
+    }
+
+    fun entrar(usuario: Usuario) {
+        _estado.value = EstadoSesion.Conectado(usuario)
+    }
+}
