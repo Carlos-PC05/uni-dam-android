@@ -48,7 +48,9 @@ class RegistroViewModel @Inject constructor(
     }
 
     fun cambiarContrasena(valor: String) {
-        _estado.update { it.copy(contrasena = valor, errorContrasena = null, mensajeError = null) }
+        _estado.update {
+            it.copy(contrasena = valor, errorContrasena = null, errorRepetida = null, mensajeError = null)
+        }
     }
 
     fun cambiarRepetida(valor: String) {
