@@ -1,0 +1,63 @@
+package com.example.aplicacion.ui.navigation
+
+import com.example.aplicacion.data.repository.AuthError
+import com.example.aplicacion.model.Usuario
+import com.example.aplicacion.ui.auth.FakeAuthRepository
+import com.example.aplicacion.ui.auth.MainDispatcherRule
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+
+class SesionViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private val repositorio = FakeAuthRepository()
+    private val ana = Usuario("uid-1", "Ana López", "ana@correo.com")
+
+    @Test
+    fun sinSesionAbiertaPideIniciarSesion() = runTest {
+        val viewModel = SesionViewModel(repositorio)
+        advanceUntilIdle()
+
+        assertEquals(EstadoSesion.SinSesion, viewModel.estado.value)
+    }
+
+    @Test
+    fun conSesionAbiertaEntraDirectamente() = runTest {
+        repositorio.usuarioConectado = ana
+
+        val viewModel = SesionViewModel(repositorio)
+        advanceUntilIdle()
+
+        assertEquals(EstadoSesion.Conectado(ana), viewModel.estado.value)
+    }
+
+    @Test
+    fun falloDeRedMuestraErrorYPermiteReintentar() = runTest {
+        repositorio.usuarioConectado = ana
+        repositorio.error = AuthError("No hay conexión.")
+
+        val viewModel = SesionViewModel(repositorio)
+        advanceUntilIdle()
+        assertEquals(EstadoSesion.Error("No hay conexión."), viewModel.estado.value)
+
+        repositorio.error = null
+        viewModel.comprobar()
+        advanceUntilIdle()
+        assertEquals(EstadoSesion.Conectado(ana), viewModel.estado.value)
+    }
+
+    @Test
+    fun entrarTrasElLoginMuestraLaPartePrivada() = runTest {
+        val viewModel = SesionViewModel(repositorio)
+        advanceUntilIdle()
+
+        viewModel.entrar(ana)
+
+        assertEquals(EstadoSesion.Conectado(ana), viewModel.estado.value)
+    }
+}
