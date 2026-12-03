@@ -8,7 +8,7 @@ import kotlinx.coroutines.CompletableDeferred
 // Repositorio en memoria para probar el ViewModel sin Firebase
 class FakeSaldoRepository : SaldoRepository {
 
-    var guardado: SaldoInicial? = null
+    val guardados = mutableMapOf<String, SaldoInicial>()
     var errorCarga: ErrorRemoto? = null
     var errorGuardado: ErrorRemoto? = null
 
@@ -24,7 +24,7 @@ class FakeSaldoRepository : SaldoRepository {
         if (fallo != null) {
             throw fallo
         }
-        return guardado
+        return guardados[uid]
     }
 
     override suspend fun crear(uid: String, saldo: SaldoInicial): SaldoInicial {
@@ -37,11 +37,11 @@ class FakeSaldoRepository : SaldoRepository {
         if (fallo != null) {
             throw fallo
         }
-        val existente = guardado
+        val existente = guardados[uid]
         if (existente != null) {
             return existente
         }
-        guardado = saldo
+        guardados[uid] = saldo
         return saldo
     }
 }

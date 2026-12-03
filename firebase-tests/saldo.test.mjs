@@ -1,53 +1,19 @@
-import { readFileSync } from 'node:fs';
-import { after, before, beforeEach, test } from 'node:test';
-import {
-  assertFails,
-  assertSucceeds,
-  initializeTestEnvironment,
-} from '@firebase/rules-unit-testing';
+import { test } from 'node:test';
+import { assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { deleteDoc, doc, getDoc, runTransaction, setDoc, updateDoc } from 'firebase/firestore';
+import { usarEntorno } from './entorno.mjs';
 
-let entorno;
-
-before(async () => {
-  entorno = await initializeTestEnvironment({
-    projectId: 'demo-vesta',
-    firestore: {
-      rules: readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8'),
-    },
-  });
-});
-
-after(async () => {
-  await entorno.cleanup();
-});
-
-beforeEach(async () => {
-  await entorno.clearFirestore();
-});
-
-// USUARIOS DE PRUEBA
-function ana() {
-  return entorno.authenticatedContext('ana', { email: 'ana@example.com' }).firestore();
-}
-
-function beto() {
-  return entorno.authenticatedContext('beto', { email: 'beto@example.com' }).firestore();
-}
-
-function sinSesion() {
-  return entorno.unauthenticatedContext().firestore();
-}
+const { ana, beto, sinSesion, limpiar } = usarEntorno();
 
 const RUTA = 'usuarios/ana/efectivo/saldoInicial';
 const hoy = Math.floor(Date.now() / 86400000);
 
 test('el saldo admite importes positivos, cero y negativos hasta hoy', async () => {
   for (const centimos of [150000, 0, -2550]) {
-    await entorno.clearFirestore();
+    await limpiar();
     await assertSucceeds(setDoc(doc(ana(), RUTA), { centimos, dia: hoy }));
   }
-  await entorno.clearFirestore();
+  await limpiar();
   await assertSucceeds(setDoc(doc(ana(), RUTA), { centimos: 1000, dia: hoy - 400 }));
 });
 

@@ -12,15 +12,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -29,12 +26,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.aplicacion.model.SaldoInicial
 import com.example.aplicacion.model.Usuario
-import com.example.aplicacion.model.formatearEuros
-import com.example.aplicacion.model.formatearFecha
 import com.example.aplicacion.ui.componentes.BotonPrincipal
 import com.example.aplicacion.ui.componentes.CampoTexto
 import com.example.aplicacion.ui.componentes.MensajeError
-import java.time.LocalDate
+import com.example.aplicacion.ui.componentes.formatearEuros
+import com.example.aplicacion.ui.componentes.formatearFecha
 
 @Composable
 fun InicioScreen(
@@ -44,7 +40,7 @@ fun InicioScreen(
     val estado by viewModel.estado.collectAsStateWithLifecycle()
 
     LaunchedEffect(usuario.uid) {
-        viewModel.cargar(usuario.uid)
+        viewModel.cargarSiHaceFalta(usuario.uid)
     }
 
     Column(
@@ -58,28 +54,25 @@ fun InicioScreen(
     ) {
         Text("Hola, ${usuario.nombre}", style = MaterialTheme.typography.headlineMedium)
 
-        val saldo = estado.saldo
-        val errorCarga = estado.errorCarga
-        if (saldo != null) {
-            ResumenEfectivo(saldo)
-        } else if (estado.cargando) {
-            Row(
+        when (val actual = estado) {
+            is InicioUiState.Cargado -> ResumenEfectivo(actual.saldo)
+            is InicioUiState.Cargando -> Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 CircularProgressIndicator()
                 Text("Consultando tu saldo…")
             }
-        } else if (errorCarga != null) {
-            MensajeError(errorCarga)
-            Button(onClick = { viewModel.cargar(usuario.uid) }) {
-                Text("Reintentar")
+            is InicioUiState.ErrorCarga -> {
+                MensajeError(actual.mensaje)
+                Button(onClick = { viewModel.reintentar(usuario.uid) }) {
+                    Text("Reintentar")
+                }
             }
-        } else {
-            FormularioSaldoInicial(
-                estado = estado,
+            is InicioUiState.Formulario -> FormularioSaldoInicial(
+                estado = actual,
                 onCambiarImporte = viewModel::cambiarImporte,
-                onCambiarFecha = viewModel::cambiarFecha,
+                onCambiarSigno = viewModel::cambiarSigno,
                 onGuardar = { viewModel.guardar(usuario.uid) }
             )
         }
@@ -97,7 +90,7 @@ private fun ResumenEfectivo(saldo: SaldoInicial) {
             Text("Efectivo", style = MaterialTheme.typography.labelLarge)
             Text(formatearEuros(saldo.centimos), style = MaterialTheme.typography.headlineSmall)
             Text(
-                text = "Saldo inicial al comienzo del ${formatearFecha(saldo.fecha)}",
+                text = "Saldo inicial registrado el ${formatearFecha(saldo.fecha)}",
                 style = MaterialTheme.typography.bodyMedium
             )
         }
@@ -111,15 +104,28 @@ private fun ResumenEfectivo(saldo: SaldoInicial) {
 // SALDO INICIAL
 @Composable
 private fun FormularioSaldoInicial(
-    estado: InicioUiState,
+    estado: InicioUiState.Formulario,
     onCambiarImporte: (String) -> Unit,
-    onCambiarFecha: (LocalDate) -> Unit,
+    onCambiarSigno: (Boolean) -> Unit,
     onGuardar: () -> Unit
 ) {
-    var eligiendoFecha by rememberSaveable { mutableStateOf(false) }
+    Text("¿Con cuánta liquidez empiezas?", style = MaterialTheme.typography.titleLarge)
+    Text("Indica el efectivo disponible con el que empiezas hoy antes de registrar movimientos.")
 
-    Text("Configura tu saldo inicial", style = MaterialTheme.typography.titleLarge)
-    Text("Indica cuánto efectivo tenías al comienzo del día elegido, antes de registrar movimientos.")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = !estado.negativo,
+            onClick = { onCambiarSigno(false) },
+            enabled = !estado.guardando,
+            label = { Text("Positivo (+)") }
+        )
+        FilterChip(
+            selected = estado.negativo,
+            onClick = { onCambiarSigno(true) },
+            enabled = !estado.guardando,
+            label = { Text("Negativo (−)") }
+        )
+    }
 
     CampoTexto(
         valor = estado.importe,
@@ -128,21 +134,8 @@ private fun FormularioSaldoInicial(
         error = estado.errorImporte,
         habilitado = !estado.guardando,
         tipoTeclado = KeyboardType.Decimal,
-        ayuda = "Admite cero y negativos, con hasta dos decimales."
+        ayuda = "Elige si es positivo o negativo; usa como mucho dos decimales."
     )
-
-    Text("Fecha inicial", style = MaterialTheme.typography.labelLarge)
-    OutlinedButton(
-        onClick = { eligiendoFecha = true },
-        enabled = !estado.guardando,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(formatearFecha(estado.fecha))
-    }
-    val errorFecha = estado.errorFecha
-    if (errorFecha != null) {
-        MensajeError(errorFecha)
-    }
 
     val errorGuardado = estado.errorGuardado
     if (errorGuardado != null) {
@@ -150,12 +143,4 @@ private fun FormularioSaldoInicial(
     }
 
     BotonPrincipal(texto = "Guardar saldo inicial", cargando = estado.guardando, onClick = onGuardar)
-
-    if (eligiendoFecha) {
-        SelectorFecha(
-            fecha = estado.fecha,
-            onElegir = onCambiarFecha,
-            onCerrar = { eligiendoFecha = false }
-        )
-    }
 }

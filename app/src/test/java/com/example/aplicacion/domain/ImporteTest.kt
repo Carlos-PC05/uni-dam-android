@@ -1,11 +1,10 @@
-package com.example.aplicacion.model
+package com.example.aplicacion.domain
 
-import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-class DineroTest {
+class ImporteTest {
 
     @Test
     fun parseaImportesConHastaDosDecimales() {
@@ -25,18 +24,7 @@ class DineroTest {
         assertNull(parsearCentimos("1.000,50"))
         assertNull(parsearCentimos("+5"))
         assertNull(parsearCentimos("5,"))
+        assertNull(parsearCentimos("--30"))
         assertNull(parsearCentimos("99999999999999999999"))
-    }
-
-    @Test
-    fun formateaEnEurosAlEstiloEspanol() {
-        assertEquals("1.234,50 €", formatearEuros(123450))
-        assertEquals("0,00 €", formatearEuros(0))
-        assertEquals("-0,05 €", formatearEuros(-5))
-    }
-
-    @Test
-    fun formateaLaFechaComoDiaMesAnio() {
-        assertEquals("05/03/2026", formatearFecha(LocalDate.of(2026, 3, 5)))
     }
 }

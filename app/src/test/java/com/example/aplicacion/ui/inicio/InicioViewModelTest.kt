@@ -10,7 +10,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -20,12 +19,12 @@ class InicioViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
+    private val hoy = LocalDate.of(2026, 12, 3)
     private val repositorio = FakeSaldoRepository()
-    private val viewModel = InicioViewModel(repositorio)
-    private val hoy = LocalDate.now()
+    private val viewModel = InicioViewModel(repositorio) { hoy }
 
     private fun cargarSinSaldo() {
-        viewModel.cargar("ana")
+        viewModel.cargarSiHaceFalta("ana")
     }
 
     @Test
@@ -34,72 +33,93 @@ class InicioViewModelTest {
         advanceUntilIdle()
 
         val estado = viewModel.estado.value
-        assertFalse(estado.cargando)
-        assertNull(estado.errorCarga)
-        assertNull(estado.saldo)
+        assertTrue(estado is InicioUiState.Formulario)
     }
 
     @Test
     fun conSaldoGuardadoLoMuestraTrasReiniciar() = runTest {
         val saldo = SaldoInicial(150000, hoy.minusDays(3))
-        repositorio.guardado = saldo
+        repositorio.guardados["ana"] = saldo
 
-        viewModel.cargar("ana")
+        viewModel.cargarSiHaceFalta("ana")
         advanceUntilIdle()
 
-        assertEquals(saldo, viewModel.estado.value.saldo)
+        assertEquals(InicioUiState.Cargado(saldo), viewModel.estado.value)
     }
 
     @Test
     fun falloAlConsultarNoOfreceElFormularioYPermiteReintentar() = runTest {
         repositorio.errorCarga = ErrorRemoto("No hay conexión.")
-        viewModel.cargar("ana")
+        viewModel.cargarSiHaceFalta("ana")
         advanceUntilIdle()
 
-        assertEquals("No hay conexión.", viewModel.estado.value.errorCarga)
+        assertEquals(InicioUiState.ErrorCarga("No hay conexión."), viewModel.estado.value)
         viewModel.guardar("ana")
         assertEquals(0, repositorio.llamadasGuardado)
+        assertEquals(InicioUiState.ErrorCarga("No hay conexión."), viewModel.estado.value)
 
         repositorio.errorCarga = null
-        viewModel.cargar("ana")
+        viewModel.reintentar("ana")
         advanceUntilIdle()
 
-        assertNull(viewModel.estado.value.errorCarga)
-        assertFalse(viewModel.estado.value.cargando)
+        assertTrue(viewModel.estado.value is InicioUiState.Formulario)
     }
 
     @Test
-    fun guardaImportesPositivosNegativosYCero() = runTest {
-        val casos = mapOf("1500,25" to 150025L, "-30" to -3000L, "0" to 0L)
-        for ((texto, centimos) in casos) {
+    fun guardaImportesPositivosNegativosYCeroConFechaActual() = runTest {
+        val casos = listOf(
+            Triple("1500,25", false, 150025L),
+            Triple("30,50", true, -3050L),
+            Triple("0", true, 0L)
+        )
+        for ((texto, negativo, centimos) in casos) {
             val repo = FakeSaldoRepository()
-            val vm = InicioViewModel(repo)
-            vm.cargar("ana")
+            val vm = InicioViewModel(repo) { hoy }
+            vm.cargarSiHaceFalta("ana")
             advanceUntilIdle()
 
+            vm.cambiarSigno(negativo)
             vm.cambiarImporte(texto)
-            vm.cambiarFecha(hoy)
             vm.guardar("ana")
             advanceUntilIdle()
 
-            assertEquals(SaldoInicial(centimos, hoy), vm.estado.value.saldo)
-            assertEquals(SaldoInicial(centimos, hoy), repo.guardado)
+            val esperado = SaldoInicial(centimos, hoy)
+            assertEquals(InicioUiState.Cargado(esperado), vm.estado.value)
+            assertEquals(esperado, repo.guardados["ana"])
         }
     }
 
     @Test
-    fun rechazaImporteNoValidoYFechaFuturaSinGuardar() = runTest {
+    fun escribirSignoMenosEnElCampoSincronizaElSelectorNegativo() = runTest {
         cargarSinSaldo()
         advanceUntilIdle()
 
-        viewModel.cambiarImporte("10,999")
-        viewModel.cambiarFecha(hoy.plusDays(1))
-        viewModel.guardar("ana")
+        viewModel.cambiarImporte("-30,50")
+        val formulario = viewModel.estado.value as InicioUiState.Formulario
+        assertTrue(formulario.negativo)
+        assertEquals("30,50", formulario.importe)
 
-        val estado = viewModel.estado.value
-        assertNotNull(estado.errorImporte)
-        assertNotNull(estado.errorFecha)
-        assertEquals(0, repositorio.llamadasGuardado)
+        viewModel.guardar("ana")
+        advanceUntilIdle()
+
+        val esperado = SaldoInicial(-3050L, hoy)
+        assertEquals(InicioUiState.Cargado(esperado), viewModel.estado.value)
+        assertEquals(esperado, repositorio.guardados["ana"])
+    }
+
+    @Test
+    fun rechazaImporteNoValidoSinGuardar() = runTest {
+        cargarSinSaldo()
+        advanceUntilIdle()
+
+        for (invalido in listOf("10,999", "--30")) {
+            viewModel.cambiarImporte(invalido)
+            viewModel.guardar("ana")
+
+            val formulario = viewModel.estado.value as InicioUiState.Formulario
+            assertNotNull(formulario.errorImporte)
+            assertEquals(0, repositorio.llamadasGuardado)
+        }
     }
 
     @Test
@@ -108,17 +128,75 @@ class InicioViewModelTest {
         advanceUntilIdle()
         repositorio.errorGuardado = ErrorRemoto("No hay conexión.")
 
+        viewModel.cambiarSigno(true)
         viewModel.cambiarImporte("250")
-        viewModel.cambiarFecha(hoy.minusDays(1))
         viewModel.guardar("ana")
         advanceUntilIdle()
 
-        val estado = viewModel.estado.value
-        assertEquals("No hay conexión.", estado.errorGuardado)
-        assertEquals("250", estado.importe)
-        assertEquals(hoy.minusDays(1), estado.fecha)
-        assertNull(estado.saldo)
-        assertFalse(estado.guardando)
+        val formulario = viewModel.estado.value as InicioUiState.Formulario
+        assertEquals("No hay conexión.", formulario.errorGuardado)
+        assertEquals("250", formulario.importe)
+        assertTrue(formulario.negativo)
+        assertFalse(formulario.guardando)
+    }
+
+    @Test
+    fun recargarConElMismoUidNoBorraElFormularioTrasFalloDeGuardado() = runTest {
+        cargarSinSaldo()
+        advanceUntilIdle()
+        repositorio.errorGuardado = ErrorRemoto("No hay conexión.")
+
+        viewModel.cambiarSigno(true)
+        viewModel.cambiarImporte("250")
+        viewModel.guardar("ana")
+        advanceUntilIdle()
+
+        repositorio.errorCarga = ErrorRemoto("Sin red al rotar")
+        viewModel.cargarSiHaceFalta("ana")
+        advanceUntilIdle()
+
+        assertEquals(1, repositorio.llamadasCarga)
+        val formulario = viewModel.estado.value as InicioUiState.Formulario
+        assertEquals("250", formulario.importe)
+        assertTrue(formulario.negativo)
+        assertEquals("No hay conexión.", formulario.errorGuardado)
+    }
+
+    @Test
+    fun recargarMientrasGuardaNoInterfiereConElGuardado() = runTest {
+        cargarSinSaldo()
+        advanceUntilIdle()
+        val servidor = CompletableDeferred<Unit>()
+        repositorio.esperaServidor = servidor
+
+        viewModel.cambiarImporte("100")
+        viewModel.guardar("ana")
+        viewModel.cargarSiHaceFalta("ana")
+
+        assertEquals(1, repositorio.llamadasCarga)
+        val mientrasGuarda = viewModel.estado.value as InicioUiState.Formulario
+        assertTrue(mientrasGuarda.guardando)
+
+        servidor.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(InicioUiState.Cargado(SaldoInicial(10000L, hoy)), viewModel.estado.value)
+    }
+
+    @Test
+    fun cambiarDeUsuarioRecargaElSaldoDelNuevoUsuario() = runTest {
+        val saldoAna = SaldoInicial(50000L, hoy.minusDays(2))
+        val saldoBeto = SaldoInicial(12000L, hoy.minusDays(1))
+        repositorio.guardados["ana"] = saldoAna
+        repositorio.guardados["beto"] = saldoBeto
+
+        viewModel.cargarSiHaceFalta("ana")
+        advanceUntilIdle()
+        assertEquals(InicioUiState.Cargado(saldoAna), viewModel.estado.value)
+
+        viewModel.cargarSiHaceFalta("beto")
+        advanceUntilIdle()
+        assertEquals(InicioUiState.Cargado(saldoBeto), viewModel.estado.value)
     }
 
     @Test
@@ -132,14 +210,15 @@ class InicioViewModelTest {
         viewModel.guardar("ana")
         viewModel.guardar("ana")
 
-        assertTrue(viewModel.estado.value.guardando)
-        assertNull(viewModel.estado.value.saldo)
+        val formulario = viewModel.estado.value as InicioUiState.Formulario
+        assertTrue(formulario.guardando)
         assertEquals(1, repositorio.llamadasGuardado)
 
         servidor.complete(Unit)
         advanceUntilIdle()
 
-        assertEquals(10000L, viewModel.estado.value.saldo?.centimos)
+        val cargado = viewModel.estado.value as InicioUiState.Cargado
+        assertEquals(10000L, cargado.saldo.centimos)
     }
 
     @Test
@@ -147,12 +226,12 @@ class InicioViewModelTest {
         cargarSinSaldo()
         advanceUntilIdle()
         val otro = SaldoInicial(99900, hoy.minusDays(10))
-        repositorio.guardado = otro
+        repositorio.guardados["ana"] = otro
 
         viewModel.cambiarImporte("5")
         viewModel.guardar("ana")
         advanceUntilIdle()
 
-        assertEquals(otro, viewModel.estado.value.saldo)
+        assertEquals(InicioUiState.Cargado(otro), viewModel.estado.value)
     }
 }

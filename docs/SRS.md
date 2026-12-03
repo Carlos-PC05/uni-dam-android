@@ -32,7 +32,7 @@ valoraciones históricas, deuda total, gráficos y recordatorios locales.
 | Usuario | Identidad de Firebase, nombre completo obligatorio y correo. La contraseña se gestiona mediante Authentication. |
 | Movimiento | Importe positivo, fecha, categoría y nota opcional. La categoría determina si es ingreso o gasto. |
 | Categoría | Lista fija: Ingreso, Ocio, Vivienda, Comida, Transporte, Salud y Otros. Solo Ingreso suma. |
-| Saldo inicial | Importe líquido, que puede ser negativo, al comienzo de una fecha elegida. Es único por usuario. |
+| Saldo inicial | Importe líquido, que puede ser negativo, al comienzo del día en que se registra. Es único por usuario. |
 | Ajuste de efectivo | Corrección del saldo agregado para igualarlo al saldo real indicado por el usuario. No es un movimiento de ingresos o gastos. |
 | Inversión | Registro independiente: nombre, tipo, fecha de compra, importe total de compra, opción de descontar del efectivo y ticker opcional para acciones. |
 | Tipo de activo | Lista fija: Acciones, Fondos, Oro, Inmuebles y Otros. |
@@ -59,7 +59,7 @@ una inversión: pueden existir varios registros del mismo activo.
 
 | ID | Requisito | Criterio de aceptación |
 | --- | --- | --- |
-| RF-06 | Establecer un saldo inicial fechado antes de operar con el efectivo. | Acepta cero, positivos y negativos; la fecha no puede ser futura. Representa el saldo al comienzo del día elegido. |
+| RF-06 | Establecer un saldo inicial antes de operar con el efectivo. | Acepta cero, positivos y negativos; registra automáticamente la fecha actual y representa el saldo al comienzo de ese día. |
 | RF-07 | Crear movimientos manuales. | Exige importe mayor que cero, hasta dos decimales, categoría válida y fecha entre la fecha inicial y hoy, ambas incluidas. La nota es opcional. |
 | RF-08 | Listar movimientos y filtrar por mes y categoría. | Los resultados corresponden a los filtros seleccionados y muestran fecha, categoría, importe y signo. Un resultado vacío se indica expresamente. |
 | RF-09 | Editar y eliminar movimientos. | Aplica las mismas validaciones de creación. Eliminar requiere confirmación. Saldo, resumen y gráficos reflejan el cambio sin duplicar su efecto. |

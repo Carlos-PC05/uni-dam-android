@@ -4,89 +4,145 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.aplicacion.data.repository.ErrorRemoto
 import com.example.aplicacion.data.repository.SaldoRepository
-import com.example.aplicacion.domain.validarFechaInicial
+import com.example.aplicacion.domain.parsearCentimos
 import com.example.aplicacion.domain.validarImporte
 import com.example.aplicacion.model.SaldoInicial
-import com.example.aplicacion.model.parsearCentimos
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlin.math.abs
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class InicioUiState(
-    val cargando: Boolean = true,
-    val errorCarga: String? = null,
-    val saldo: SaldoInicial? = null,
-    val importe: String = "",
-    val fecha: LocalDate = LocalDate.now(),
-    val errorImporte: String? = null,
-    val errorFecha: String? = null,
-    val guardando: Boolean = false,
-    val errorGuardado: String? = null
-)
+sealed interface InicioUiState {
+    data object Cargando : InicioUiState
+    data class ErrorCarga(val mensaje: String) : InicioUiState
+    data class Formulario(
+        val importe: String = "",
+        val negativo: Boolean = false,
+        val errorImporte: String? = null,
+        val guardando: Boolean = false,
+        val errorGuardado: String? = null
+    ) : InicioUiState
+    data class Cargado(val saldo: SaldoInicial) : InicioUiState
+}
 
 @HiltViewModel
-class InicioViewModel @Inject constructor(
-    private val repositorio: SaldoRepository
+class InicioViewModel internal constructor(
+    private val repositorio: SaldoRepository,
+    private val hoy: () -> LocalDate
 ) : ViewModel() {
 
-    private val _estado = MutableStateFlow(InicioUiState())
+    @Inject
+    constructor(repositorio: SaldoRepository) : this(repositorio, { LocalDate.now() })
+
+    private val _estado = MutableStateFlow<InicioUiState>(InicioUiState.Cargando)
     val estado: StateFlow<InicioUiState> = _estado.asStateFlow()
 
-    private var consultando = false
+    private var uidActual: String? = null
+    private var trabajoCarga: Job? = null
+    private var trabajoGuardado: Job? = null
 
-    // FORMULARIO SOLO SI EL SERVIDOR CONFIRMA QUE NO HAY SALDO
-    fun cargar(uid: String) {
-        if (consultando || _estado.value.saldo != null) {
+    /** Carga el saldo solo si aún no se ha iniciado para [uid], evitando recargas al rotar o cambiar de pestaña. */
+    fun cargarSiHaceFalta(uid: String) {
+        if (uid == uidActual) {
             return
         }
-        consultando = true
-        _estado.update { it.copy(cargando = true, errorCarga = null) }
-        viewModelScope.launch {
+        iniciarCarga(uid)
+    }
+
+    /** Reintenta la consulta inicial únicamente tras un fallo de carga o un cambio de usuario. */
+    fun reintentar(uid: String) {
+        if (uid == uidActual && _estado.value !is InicioUiState.ErrorCarga) {
+            return
+        }
+        iniciarCarga(uid)
+    }
+
+    private fun iniciarCarga(uid: String) {
+        trabajoCarga?.cancel()
+        trabajoGuardado?.cancel()
+        uidActual = uid
+        _estado.value = InicioUiState.Cargando
+        trabajoCarga = viewModelScope.launch {
             try {
                 val saldo = repositorio.cargar(uid)
-                _estado.update { it.copy(cargando = false, saldo = saldo) }
+                if (uid != uidActual) return@launch
+                _estado.value = if (saldo == null) {
+                    InicioUiState.Formulario()
+                } else {
+                    InicioUiState.Cargado(saldo)
+                }
             } catch (e: ErrorRemoto) {
-                _estado.update { it.copy(cargando = false, errorCarga = e.mensaje) }
-            } finally {
-                consultando = false
+                if (uid != uidActual) return@launch
+                _estado.value = InicioUiState.ErrorCarga(e.mensaje)
             }
         }
     }
 
     fun cambiarImporte(valor: String) {
-        _estado.update { it.copy(importe = valor, errorImporte = null, errorGuardado = null) }
+        _estado.update { actual ->
+            if (actual !is InicioUiState.Formulario || actual.guardando) {
+                return@update actual
+            }
+            val tieneSignoNegativo = valor.startsWith("-") && !valor.startsWith("--")
+            val importeNormalizado = if (tieneSignoNegativo) valor.removePrefix("-") else valor
+            actual.copy(
+                importe = importeNormalizado,
+                negativo = if (tieneSignoNegativo) true else actual.negativo,
+                errorImporte = null,
+                errorGuardado = null
+            )
+        }
     }
 
-    fun cambiarFecha(valor: LocalDate) {
-        _estado.update { it.copy(fecha = valor, errorFecha = null, errorGuardado = null) }
+    fun cambiarSigno(negativo: Boolean) {
+        _estado.update { actual ->
+            if (actual !is InicioUiState.Formulario || actual.guardando) {
+                return@update actual
+            }
+            actual.copy(negativo = negativo, errorImporte = null, errorGuardado = null)
+        }
     }
 
     fun guardar(uid: String) {
-        val formulario = _estado.value
-        if (formulario.guardando || formulario.cargando || formulario.saldo != null) {
+        val formulario = _estado.value as? InicioUiState.Formulario ?: return
+        if (formulario.guardando || uid != uidActual) {
             return
         }
 
         val errorImporte = validarImporte(formulario.importe)
-        val errorFecha = validarFechaInicial(formulario.fecha, LocalDate.now())
         val centimos = parsearCentimos(formulario.importe)
-        if (errorImporte != null || errorFecha != null || centimos == null) {
-            _estado.update { it.copy(errorImporte = errorImporte, errorFecha = errorFecha) }
+        if (errorImporte != null || centimos == null) {
+            _estado.value = formulario.copy(errorImporte = errorImporte)
             return
         }
 
-        _estado.update { it.copy(guardando = true, errorGuardado = null) }
-        viewModelScope.launch {
+        val centimosConSigno = when {
+            centimos == 0L -> 0L
+            formulario.negativo -> -abs(centimos)
+            else -> abs(centimos)
+        }
+
+        _estado.value = formulario.copy(guardando = true, errorGuardado = null)
+        trabajoGuardado = viewModelScope.launch {
             try {
-                val confirmado = repositorio.crear(uid, SaldoInicial(centimos, formulario.fecha))
-                _estado.update { it.copy(guardando = false, saldo = confirmado) }
+                val confirmado = repositorio.crear(uid, SaldoInicial(centimosConSigno, hoy()))
+                if (uid != uidActual) return@launch
+                _estado.value = InicioUiState.Cargado(confirmado)
             } catch (e: ErrorRemoto) {
-                _estado.update { it.copy(guardando = false, errorGuardado = e.mensaje) }
+                if (uid != uidActual) return@launch
+                _estado.update { actual ->
+                    if (actual is InicioUiState.Formulario) {
+                        actual.copy(guardando = false, errorGuardado = e.mensaje)
+                    } else {
+                        actual
+                    }
+                }
             }
         }
     }
