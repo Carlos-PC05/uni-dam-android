@@ -55,6 +55,24 @@ compartido hay que coordinarlo con el equipo para no sobrescribir las de otras r
   npm test
   ```
 
+## Saldo inicial
+
+- Antes de operar con el efectivo, Inicio pide el importe inicial con un selector
+  de signo (`+`/`−`) que admite cero y negativos con hasta dos decimales.
+- Al guardar, la aplicación registra automáticamente la fecha actual como fecha de
+  inicio; el saldo representa el efectivo al comienzo de ese día. Se guarda en
+  `usuarios/{uid}/efectivo/saldoInicial` con `centimos` y `dia` (días desde 1970-01-01).
+- Hay un único saldo por usuario. Se crea con una transacción: si ya existe, se
+  devuelve el guardado y no se sobrescribe, así que repetir el guardado no lo duplica.
+- Mientras no hay movimientos, el efectivo de Inicio coincide con el saldo inicial.
+
+### Demostración del saldo inicial
+
+1. Con una cuenta nueva, Inicio pide el saldo inicial: probar un importe negativo
+   mediante el selector de signo y uno con tres decimales (rechazado).
+2. Guardar el saldo: Inicio muestra el efectivo y la fecha de registro. Al reabrir la app se mantiene.
+3. Modo avión al guardar: aviso de conexión y el formulario se conserva incluso al rotar o cambiar de pestaña.
+
 ## Integración continua
 
 Los PR hacia `main` ejecutan compilación, pruebas unitarias, Android Lint y

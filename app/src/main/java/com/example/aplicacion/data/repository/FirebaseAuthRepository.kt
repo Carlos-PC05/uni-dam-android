@@ -16,14 +16,9 @@ import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.withTimeout
 
 private const val CAMPO_NOMBRE = "nombreCompleto"
-private const val TIEMPO_MAXIMO = 15_000L
-private const val SIN_CONEXION = "No hay conexión. Comprueba la red y vuelve a intentarlo."
-private const val ERROR_GENERICO = "Algo ha fallado. Vuelve a intentarlo."
 private const val CREDENCIALES_INCORRECTAS = "Correo o contraseña incorrectos."
-private const val SESION_NO_VALIDA = "Tu sesión ya no es válida. Vuelve a iniciar sesión."
 private const val REGISTRO_INCOMPLETO =
     "Tu registro no llegó a completarse. Vuelve a registrarte con el mismo correo y contraseña."
 
@@ -149,7 +144,7 @@ class FirebaseAuthRepository(
     // LLAMADAS A FIREBASE
     private suspend fun <T> remoto(accion: suspend () -> T): T {
         try {
-            return withTimeout(TIEMPO_MAXIMO) { accion() }
+            return conTiempoMaximo { accion() }
         } catch (e: TimeoutCancellationException) {
             throw AuthError(SIN_CONEXION)
         } catch (e: CancellationException) {
@@ -187,14 +182,8 @@ class FirebaseAuthRepository(
         if (e is FirebaseAuthException && e.errorCode.contains("PASSWORD")) {
             return AuthError("La contraseña no cumple los requisitos de seguridad.")
         }
-        if (e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.UNAVAILABLE) {
-            return AuthError(SIN_CONEXION)
-        }
-        if (e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-            return AuthError(SESION_NO_VALIDA)
-        }
-        if (e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.UNAUTHENTICATED) {
-            return AuthError(SESION_NO_VALIDA)
+        if (e is FirebaseFirestoreException) {
+            return AuthError(mensajeErrorFirestore(e, mensajePermisoDenegado = SESION_NO_VALIDA))
         }
         return AuthError(ERROR_GENERICO)
     }
