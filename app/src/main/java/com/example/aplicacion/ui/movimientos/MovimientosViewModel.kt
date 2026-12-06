@@ -1,5 +1,6 @@
 package com.example.aplicacion.ui.movimientos
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.aplicacion.data.repository.ErrorRemoto
@@ -11,6 +12,7 @@ import com.example.aplicacion.model.CategoriaMovimiento
 import com.example.aplicacion.model.Movimiento
 import com.example.aplicacion.model.SaldoInicial
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.Serializable
 import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
@@ -45,13 +47,29 @@ data class MovimientosUiState(
     val confirmado: Movimiento? = null
 )
 
+private const val BORRADOR = "borradorMovimiento"
+private const val LIMITE_TEXTO_IMPORTE = 128
+
+private data class BorradorMovimiento(
+    val uid: String,
+    val id: String,
+    val importe: String,
+    val fecha: LocalDate,
+    val categoria: CategoriaMovimiento?,
+    val nota: String
+) : Serializable {
+    fun formulario() = FormularioMovimiento(fecha, importe, categoria, nota)
+}
+
 @HiltViewModel
 class MovimientosViewModel internal constructor(
     private val repositorio: MovimientosRepository,
+    private val estadoGuardado: SavedStateHandle,
     private val hoy: () -> LocalDate
 ) : ViewModel() {
     @Inject
-    constructor(repositorio: MovimientosRepository) : this(repositorio, LocalDate::now)
+    constructor(repositorio: MovimientosRepository, estadoGuardado: SavedStateHandle) :
+        this(repositorio, estadoGuardado, LocalDate::now)
 
     private val _estado = MutableStateFlow(MovimientosUiState(FormularioMovimiento(hoy())))
     val estado = _estado.asStateFlow()
@@ -67,8 +85,10 @@ class MovimientosViewModel internal constructor(
             trabajoCarga?.cancel()
             trabajoGuardado?.cancel()
             uidActual = uid
-            idBorrador = UUID.randomUUID().toString()
-            _estado.value = MovimientosUiState(FormularioMovimiento(hoy()))
+            val borrador = estadoGuardado.get<BorradorMovimiento>(BORRADOR)?.takeIf { it.uid == uid }
+            if (borrador == null) estadoGuardado.remove<BorradorMovimiento>(BORRADOR)
+            idBorrador = borrador?.id ?: UUID.randomUUID().toString()
+            _estado.value = MovimientosUiState(borrador?.formulario() ?: FormularioMovimiento(hoy()))
         }
         actualizarCarga(CargaMovimientos.Cargando)
         trabajoCarga = viewModelScope.launch {
@@ -113,8 +133,10 @@ class MovimientosViewModel internal constructor(
                 val confirmado = repositorio.crear(uid, movimiento)
                 idBorrador = UUID.randomUUID().toString()
                 val siguienteFormulario = if (confirmado == movimiento) {
+                    estadoGuardado.remove<BorradorMovimiento>(BORRADOR)
                     FormularioMovimiento(hoy())
                 } else {
+                    guardarBorrador(uid, formulario)
                     formulario.copy(errorGuardado = "El intento anterior se guardó. Revisa los cambios antes de guardarlos como otro movimiento.")
                 }
                 _estado.value = MovimientosUiState(
@@ -131,9 +153,28 @@ class MovimientosViewModel internal constructor(
     private fun actualizarCarga(carga: CargaMovimientos) = _estado.update { it.copy(carga = carga) }
 
     private fun editar(cambio: FormularioMovimiento.() -> FormularioMovimiento) {
-        _estado.update { actual ->
-            if (actual.formulario.guardando) actual
-            else actual.copy(formulario = actual.formulario.cambio(), confirmado = null)
+        val uid = uidActual ?: return
+        val actual = _estado.value
+        if (actual.formulario.guardando) return
+        val formulario = actual.formulario.cambio()
+        guardarBorrador(uid, formulario)
+        _estado.value = actual.copy(formulario = formulario, confirmado = null)
+    }
+
+    private fun guardarBorrador(uid: String, formulario: FormularioMovimiento) {
+        // Una entrada pegada muy larga puede exceder el límite del estado de Android.
+        val importe = if (formulario.importe.length <= LIMITE_TEXTO_IMPORTE) {
+            formulario.importe
+        } else {
+            formulario.importe.take(LIMITE_TEXTO_IMPORTE) + "…"
         }
+        estadoGuardado[BORRADOR] = BorradorMovimiento(
+            uid = uid,
+            id = idBorrador,
+            importe = importe,
+            fecha = formulario.fecha,
+            categoria = formulario.categoria,
+            nota = formulario.nota.take(LIMITE_NOTA_MOVIMIENTO + 1)
+        )
     }
 }

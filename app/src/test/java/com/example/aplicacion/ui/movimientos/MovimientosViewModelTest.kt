@@ -1,5 +1,6 @@
 package com.example.aplicacion.ui.movimientos
 
+import androidx.lifecycle.SavedStateHandle
 import com.example.aplicacion.data.repository.ErrorRemoto
 import com.example.aplicacion.data.repository.MovimientosRepository
 import com.example.aplicacion.model.CategoriaMovimiento
@@ -36,7 +37,8 @@ class MovimientosViewModelTest {
             return guardado
         }
     }
-    private val viewModel = MovimientosViewModel(repositorio) { hoy }
+    private val estadoGuardado = SavedStateHandle()
+    private val viewModel = MovimientosViewModel(repositorio, estadoGuardado) { hoy }
 
     @Test
     fun unGuardadoPendienteNoActualizaElListadoYElReintentoUsaElMismoId() = runTest {
@@ -92,6 +94,39 @@ class MovimientosViewModelTest {
         }
         assertEquals(setOf(saldo.fecha, hoy), listado().map { it.fecha }.toSet())
         assertTrue(listado().all { it.centimos == 1L })
+    }
+
+    @Test
+    fun elReintentoTrasRestaurarElViewModelRecuperaElFormularioYElId() = runTest {
+        confirmacion.complete(Unit)
+        perderRespuesta = true
+        viewModel.cargarSiHaceFalta("ana")
+        viewModel.cambiarImporte("12,34")
+        viewModel.cambiarCategoria(CategoriaMovimiento.OCIO)
+        viewModel.cambiarFecha(saldo.fecha)
+        viewModel.cambiarNota("Cine")
+        viewModel.guardar("ana", saldo)
+
+        val restaurado = MovimientosViewModel(repositorio, estadoGuardado) { hoy }
+        restaurado.cargarSiHaceFalta("ana")
+        assertEquals("Cine", restaurado.estado.value.formulario.nota)
+        perderRespuesta = false
+        restaurado.guardar("ana", saldo)
+
+        assertEquals(listOf(peticiones.first(), peticiones.first()), peticiones)
+        assertEquals(1, almacenados.size)
+    }
+
+    @Test
+    fun otraCuentaNoRecuperaElBorrador() = runTest {
+        viewModel.cargarSiHaceFalta("ana")
+        viewModel.cambiarImporte("12,34")
+        viewModel.cambiarNota("Cine")
+
+        val restaurado = MovimientosViewModel(repositorio, estadoGuardado) { hoy }
+        restaurado.cargarSiHaceFalta("beto")
+
+        assertEquals(FormularioMovimiento(hoy), restaurado.estado.value.formulario)
     }
 
     private fun listado() = (viewModel.estado.value.carga as CargaMovimientos.Cargada).movimientos

@@ -42,7 +42,7 @@ compartido hay que coordinarlo con el equipo para no sobrescribir las de otras r
    sin dar el acceso por bueno y sin perder el formulario.
 6. Ajustes → Cerrar sesión: vuelve al login y Atrás sale de la app. Entrar con una
    segunda cuenta muestra solo sus datos; la primera recupera su perfil en otro dispositivo.
-7. Movimientos e Inversiones aparecen como secciones pendientes.
+7. Inversiones aparece como sección pendiente.
 
 ## Pruebas
 
@@ -82,7 +82,7 @@ repositorio. Elige la fecha de hoy para los movimientos de la demostración.
 2. En **Movimientos**, pulsa **Registrar movimiento** y guarda **500,00 €** como
    **Ingreso**. Añade la nota «Nómina» y comprueba que la fila muestra **+500,00 €**.
    Pulsa la fila para ver la nota en el detalle.
-3. Registra **200,00 €** en **Comida**. La lista muestra **−200,00 €**.
+3. Registra **200,00 €** en **Comida**. La lista muestra **-200,00 €**.
 4. Vuelve a **Inicio**. Comprueba el efectivo de **1.300,00 €**, ingresos de
    **500,00 €**, gastos de **200,00 €** y flujo de **+300,00 €**. Elige el mes
    anterior para ver los tres totales mensuales a cero y el mismo efectivo.
@@ -96,6 +96,9 @@ repositorio. Elige la fecha de hoy para los movimientos de la demostración.
 Las pruebas unitarias cubren cálculo, precisión y pérdida de respuesta. Las
 pruebas del emulador de Firestore en `firebase-tests` cubren validación remota,
 aislamiento entre cuentas y guardados repetidos.
+
+El calendario usa la fecha local del dispositivo. Firestore aplica el límite
+de la fecha actual en UTC+14 para admitir registros desde cualquier huso horario.
 
 ## Integración continua
 

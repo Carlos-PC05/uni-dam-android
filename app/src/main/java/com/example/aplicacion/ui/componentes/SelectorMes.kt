@@ -1,6 +1,7 @@
 package com.example.aplicacion.ui.componentes
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
@@ -19,20 +20,24 @@ private val FORMATO_MES = DateTimeFormatter.ofPattern("LLLL yyyy", Locale.forLan
 
 @Composable
 fun SelectorMes(mes: YearMonth, onMes: (YearMonth) -> Unit) {
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        TextButton(onClick = { onMes(mes.minusMonths(1)) }) { Text("Anterior") }
         Text(
             text = mes.format(FORMATO_MES).replaceFirstChar { it.titlecase() },
-            modifier = Modifier.weight(1f),
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.titleMedium
         )
-        TextButton(onClick = { onMes(mes.plusMonths(1)) }, enabled = mes < YearMonth.now()) {
-            Text("Siguiente")
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            TextButton(onClick = { onMes(mes.minusMonths(1)) }, modifier = Modifier.weight(1f, fill = false)) {
+                Text("Anterior")
+            }
+            TextButton(
+                onClick = { onMes(mes.plusMonths(1)) },
+                modifier = Modifier.weight(1f, fill = false),
+                enabled = mes < YearMonth.now()
+            ) { Text("Siguiente") }
         }
     }
 }

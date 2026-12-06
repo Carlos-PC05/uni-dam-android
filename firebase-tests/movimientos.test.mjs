@@ -8,6 +8,7 @@ const { ana, beto, sinSesion } = usarEntorno();
 const ruta = 'usuarios/ana/movimientos';
 const id = '05abe3a6-dfa4-41fb-8eac-fa2aaa075147';
 const hoy = Math.floor(Date.now() / 86400000);
+const hoyRemoto = Math.floor((Date.now() + 14 * 3600000) / 86400000);
 const inicio = hoy - 2;
 const ingreso = { centimos: 50_001, dia: inicio, categoria: 'INGRESO' };
 
@@ -35,7 +36,7 @@ test('valida saldo previo, fechas inclusivas, céntimos, categorías y nota', as
   await assertFails(setDoc(movimiento, ingreso));
   await crearSaldo(db);
   for (const cambio of [
-    { dia: inicio - 1 }, { dia: hoy + 2 }, { dia: hoy - 0.5 },
+    { dia: inicio - 1 }, { dia: hoyRemoto + 1 }, { dia: hoy - 0.5 },
     { centimos: 0 }, { centimos: -1 }, { centimos: 10.001 }, { centimos: '10' },
     { categoria: 'SALARIO' }, { nota: 10 }, { nota: 'a'.repeat(501) }, { signo: '+' }
   ]) {

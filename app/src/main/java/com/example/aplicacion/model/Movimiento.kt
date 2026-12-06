@@ -9,7 +9,9 @@ enum class CategoriaMovimiento(val nombre: String) {
     COMIDA("Comida"),
     TRANSPORTE("Transporte"),
     SALUD("Salud"),
-    OTROS("Otros")
+    OTROS("Otros");
+
+    val esIngreso: Boolean get() = this == INGRESO
 }
 
 data class Movimiento(

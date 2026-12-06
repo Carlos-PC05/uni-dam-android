@@ -30,7 +30,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.example.aplicacion.model.CategoriaMovimiento
 import com.example.aplicacion.model.Movimiento
 import com.example.aplicacion.model.Usuario
 import com.example.aplicacion.ui.componentes.MensajeError
@@ -163,7 +162,7 @@ private fun ErrorConsulta(mensaje: String, onReintentar: () -> Unit) {
 
 @Composable
 private fun DatosMovimiento(movimiento: Movimiento) {
-    val ingreso = movimiento.categoria == CategoriaMovimiento.INGRESO
+    val ingreso = movimiento.categoria.esIngreso
     val centimos = movimiento.centimos.toBigInteger()
     val verde = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFA8E6AD) else Color(0xFF176B36)
     Text(movimiento.categoria.nombre, style = MaterialTheme.typography.titleMedium)

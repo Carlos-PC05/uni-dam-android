@@ -1,6 +1,5 @@
 package com.example.aplicacion.domain
 
-import com.example.aplicacion.model.CategoriaMovimiento
 import com.example.aplicacion.model.Movimiento
 import com.example.aplicacion.model.SaldoInicial
 import java.math.BigInteger
@@ -27,7 +26,7 @@ fun resumirEfectivo(saldo: SaldoInicial, movimientos: List<Movimiento>, mes: Yea
     var gastos = BigInteger.ZERO
     for (movimiento in movimientos) {
         val importe = movimiento.centimos.toBigInteger()
-        val ingreso = movimiento.categoria == CategoriaMovimiento.INGRESO
+        val ingreso = movimiento.categoria.esIngreso
         efectivo += if (ingreso) importe else -importe
         if (YearMonth.from(movimiento.fecha) == mes) {
             if (ingreso) ingresos += importe else gastos += importe
