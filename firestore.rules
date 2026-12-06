@@ -16,15 +16,31 @@ service cloud.firestore {
         && datos.nombreCompleto.size() <= 100;
     }
 
-    // SALDO INICIAL VÁLIDO (dia = días desde 1970-01-01, años 1 a 9999, margen UTC+14)
+    // Los días se guardan desde 1970-01-01. UTC+14 cubre la zona horaria más adelantada.
+    function hastaHoy(dia) {
+      return dia is int
+        && dia >= -719162
+        && dia <= 2932896
+        && dia * 86400000 <= (request.time + duration.value(14, 'h')).toMillis();
+    }
+
     function saldoValido() {
       let datos = request.resource.data;
       return datos.keys().hasOnly(['centimos', 'dia'])
         && datos.centimos is int
-        && datos.dia is int
-        && datos.dia >= -719162
-        && datos.dia <= 2932896
-        && datos.dia * 86400000 <= (request.time + duration.value(14, 'h')).toMillis();
+        && hastaHoy(datos.dia);
+    }
+
+    function movimientoValido(uid, id) {
+      let datos = request.resource.data;
+      let saldo = /databases/$(database)/documents/usuarios/$(uid)/efectivo/saldoInicial;
+      return id.matches('[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
+        && datos.keys().hasOnly(['centimos', 'dia', 'categoria', 'nota'])
+        && datos.centimos is int && datos.centimos > 0
+        && datos.categoria in ['INGRESO', 'OCIO', 'VIVIENDA', 'COMIDA', 'TRANSPORTE', 'SALUD', 'OTROS']
+        && (!('nota' in datos) || (datos.nota is string && datos.nota.size() <= 500))
+        && hastaHoy(datos.dia)
+        && exists(saldo) && datos.dia >= get(saldo).data.dia;
     }
 
     // PERFIL PRIVADO
@@ -38,6 +54,11 @@ service cloud.firestore {
     match /usuarios/{uid}/efectivo/saldoInicial {
       allow get: if esPropietario(uid);
       allow create: if esPropietario(uid) && saldoValido();
+    }
+
+    match /usuarios/{uid}/movimientos/{id} {
+      allow read: if esPropietario(uid);
+      allow create: if esPropietario(uid) && movimientoValido(uid, id);
     }
   }
 }

@@ -16,33 +16,37 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.aplicacion.domain.resumirEfectivo
+import com.example.aplicacion.model.Movimiento
 import com.example.aplicacion.model.SaldoInicial
 import com.example.aplicacion.model.Usuario
 import com.example.aplicacion.ui.componentes.BotonPrincipal
 import com.example.aplicacion.ui.componentes.CampoTexto
 import com.example.aplicacion.ui.componentes.MensajeError
+import com.example.aplicacion.ui.componentes.SelectorMes
 import com.example.aplicacion.ui.componentes.formatearEuros
+import com.example.aplicacion.ui.componentes.formatearEurosConSigno
 import com.example.aplicacion.ui.componentes.formatearFecha
+import com.example.aplicacion.ui.movimientos.CargaMovimientos
+import java.time.YearMonth
 
 @Composable
 fun InicioScreen(
     usuario: Usuario,
-    viewModel: InicioViewModel = hiltViewModel()
+    estado: InicioUiState,
+    viewModel: InicioViewModel,
+    movimientos: CargaMovimientos,
+    onReintentarMovimientos: () -> Unit
 ) {
-    val estado by viewModel.estado.collectAsStateWithLifecycle()
-
-    LaunchedEffect(usuario.uid) {
-        viewModel.cargarSiHaceFalta(usuario.uid)
-    }
-
     Column(
         modifier = Modifier
             .widthIn(max = 600.dp)
@@ -54,8 +58,15 @@ fun InicioScreen(
     ) {
         Text("Hola, ${usuario.nombre}", style = MaterialTheme.typography.headlineMedium)
 
-        when (val actual = estado) {
-            is InicioUiState.Cargado -> ResumenEfectivo(actual.saldo)
+        when (estado) {
+            is InicioUiState.Cargado -> when (movimientos) {
+                CargaMovimientos.Cargando -> Text("Consultando movimientos…")
+                is CargaMovimientos.Error -> {
+                    MensajeError(movimientos.mensaje)
+                    Button(onClick = onReintentarMovimientos) { Text("Reintentar") }
+                }
+                is CargaMovimientos.Cargada -> ResumenEfectivo(estado.saldo, movimientos.movimientos)
+            }
             is InicioUiState.Cargando -> Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -64,13 +75,13 @@ fun InicioScreen(
                 Text("Consultando tu saldo…")
             }
             is InicioUiState.ErrorCarga -> {
-                MensajeError(actual.mensaje)
+                MensajeError(estado.mensaje)
                 Button(onClick = { viewModel.reintentar(usuario.uid) }) {
                     Text("Reintentar")
                 }
             }
             is InicioUiState.Formulario -> FormularioSaldoInicial(
-                estado = actual,
+                estado = estado,
                 onCambiarImporte = viewModel::cambiarImporte,
                 onCambiarSigno = viewModel::cambiarSigno,
                 onGuardar = { viewModel.guardar(usuario.uid) }
@@ -81,24 +92,28 @@ fun InicioScreen(
 
 // EFECTIVO
 @Composable
-private fun ResumenEfectivo(saldo: SaldoInicial) {
+private fun ResumenEfectivo(saldo: SaldoInicial, movimientos: List<Movimiento>) {
+    var mesGuardado by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    val mes = YearMonth.parse(mesGuardado)
+    val resumen = remember(saldo, movimientos, mes) { resumirEfectivo(saldo, movimientos, mes) }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text("Efectivo", style = MaterialTheme.typography.labelLarge)
-            Text(formatearEuros(saldo.centimos), style = MaterialTheme.typography.headlineSmall)
+            Text(formatearEuros(resumen.efectivo), style = MaterialTheme.typography.headlineSmall)
             Text(
                 text = "Saldo inicial registrado el ${formatearFecha(saldo.fecha)}",
                 style = MaterialTheme.typography.bodyMedium
             )
         }
     }
-    Text(
-        text = "Pendiente: aquí aparecerán el resumen del mes y el patrimonio.",
-        style = MaterialTheme.typography.bodyMedium
-    )
+    Text("Flujo de caja mensual", style = MaterialTheme.typography.titleLarge)
+    SelectorMes(mes, onMes = { mesGuardado = it.toString() })
+    Text("Ingresos: ${formatearEuros(resumen.ingresos)}")
+    Text("Gastos: ${formatearEuros(resumen.gastos)}")
+    Text("Flujo de caja: ${formatearEurosConSigno(resumen.flujo)}", style = MaterialTheme.typography.titleMedium)
 }
 
 // SALDO INICIAL

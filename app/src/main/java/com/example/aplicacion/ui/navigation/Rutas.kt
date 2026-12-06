@@ -7,6 +7,8 @@ object Rutas {
     const val REGISTRO = "registro"
     const val INICIO = "inicio"
     const val MOVIMIENTOS = "movimientos"
+    const val ID_MOVIMIENTO = "idMovimiento"
+    const val DETALLE_MOVIMIENTO = "$MOVIMIENTOS/{$ID_MOVIMIENTO}"
     const val INVERSIONES = "inversiones"
     const val AJUSTES = "ajustes"
 }

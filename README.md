@@ -73,6 +73,30 @@ compartido hay que coordinarlo con el equipo para no sobrescribir las de otras r
 2. Guardar el saldo: Inicio muestra el efectivo y la fecha de registro. Al reabrir la app se mantiene.
 3. Modo avión al guardar: aviso de conexión y el formulario se conserva incluso al rotar o cambiar de pestaña.
 
+## Demostración de T04
+
+Usa una cuenta de prueba nueva en un proyecto Firebase con las reglas de este
+repositorio. Elige la fecha de hoy para los movimientos de la demostración.
+
+1. En **Inicio**, guarda un saldo inicial de **1.000,00 €**.
+2. En **Movimientos**, pulsa **Registrar movimiento** y guarda **500,00 €** como
+   **Ingreso**. Añade la nota «Nómina» y comprueba que la fila muestra **+500,00 €**.
+   Pulsa la fila para ver la nota en el detalle.
+3. Registra **200,00 €** en **Comida**. La lista muestra **−200,00 €**.
+4. Vuelve a **Inicio**. Comprueba el efectivo de **1.300,00 €**, ingresos de
+   **500,00 €**, gastos de **200,00 €** y flujo de **+300,00 €**. Elige el mes
+   anterior para ver los tres totales mensuales a cero y el mismo efectivo.
+5. Abre otra vez el formulario. Comprueba que el calendario deshabilita las
+   fechas anteriores al saldo inicial y posteriores a hoy, y que se rechaza
+   `0,001`. El importe `0,01` sí se admite.
+6. Desconecta la red antes de guardar el céntimo. Comprueba que aparece un error
+   y se conserva el formulario. Recupera la conexión y pulsa **Guardar movimiento**.
+   Debe aparecer una sola fila por ese céntimo, también al reabrir la app.
+
+Las pruebas unitarias cubren cálculo, precisión y pérdida de respuesta. Las
+pruebas del emulador de Firestore en `firebase-tests` cubren validación remota,
+aislamiento entre cuentas y guardados repetidos.
+
 ## Integración continua
 
 Los PR hacia `main` ejecutan compilación, pruebas unitarias, Android Lint y
