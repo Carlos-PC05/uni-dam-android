@@ -6,6 +6,9 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
 import java.time.LocalDate
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.tasks.await
 
 private const val CAMPO_CENTIMOS = "centimos"
@@ -14,6 +17,9 @@ private const val CAMPO_DIA = "dia"
 class FirebaseSaldoRepository(
     private val firestore: FirebaseFirestore
 ) : SaldoRepository {
+
+    private val _cambios = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    override val cambios: SharedFlow<String> = _cambios.asSharedFlow()
 
     override suspend fun cargar(uid: String): SaldoInicial? {
         return llamadaRemota {
@@ -28,19 +34,19 @@ class FirebaseSaldoRepository(
             CAMPO_DIA to saldo.fecha.toEpochDay()
         )
         // UN SALDO POR USUARIO
-        return llamadaRemota {
+        val confirmado = llamadaRemota {
             firestore.runTransaction { transaccion ->
                 val existente = leer(transaccion.get(referencia))
-                val confirmado: SaldoInicial
                 if (existente == null) {
                     transaccion.set(referencia, datos)
-                    confirmado = saldo
+                    saldo
                 } else {
-                    confirmado = existente
+                    existente
                 }
-                confirmado
             }.await()
         }
+        _cambios.tryEmit(uid)
+        return confirmado
     }
 
     private fun leer(documento: DocumentSnapshot): SaldoInicial? {

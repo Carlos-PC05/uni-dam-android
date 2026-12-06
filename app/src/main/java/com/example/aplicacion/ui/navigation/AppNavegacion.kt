@@ -38,6 +38,9 @@ import com.example.aplicacion.ui.ajustes.AjustesScreen
 import com.example.aplicacion.ui.auth.LoginScreen
 import com.example.aplicacion.ui.auth.RegistroScreen
 import com.example.aplicacion.ui.inicio.InicioScreen
+import com.example.aplicacion.ui.movimientos.MovimientosScreen
+import com.example.aplicacion.ui.movimientos.NuevoMovimientoScreen
+import java.time.YearMonth
 
 @Composable
 fun AppNavegacion(sesionViewModel: SesionViewModel = hiltViewModel()) {
@@ -88,10 +91,11 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
     BoxWithConstraints {
         // DISEÑO ADAPTATIVO
         val pantallaAncha = maxWidth >= 600.dp
+        val mostrarBarraPrincipal = SECCIONES.any { it.ruta == rutaActual }
 
         Scaffold(
             bottomBar = {
-                if (!pantallaAncha) {
+                if (!pantallaAncha && mostrarBarraPrincipal) {
                     NavigationBar {
                         for (seccion in SECCIONES) {
                             NavigationBarItem(
@@ -110,7 +114,7 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                     .fillMaxSize()
                     .padding(padding)
             ) {
-                if (pantallaAncha) {
+                if (pantallaAncha && mostrarBarraPrincipal) {
                     NavigationRail(windowInsets = WindowInsets(0, 0, 0, 0)) {
                         for (seccion in SECCIONES) {
                             NavigationRailItem(
@@ -128,7 +132,32 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                     modifier = Modifier.weight(1f)
                 ) {
                     composable(Rutas.INICIO) { InicioScreen(usuario = usuario) }
-                    composable(Rutas.MOVIMIENTOS) { PendienteScreen(titulo = "Movimientos") }
+                    composable(Rutas.MOVIMIENTOS) { backStackEntry ->
+                        val mesCreadoTexto by backStackEntry.savedStateHandle
+                            .getStateFlow<String?>("mes_creado", null)
+                            .collectAsStateWithLifecycle()
+                        MovimientosScreen(
+                            usuario = usuario,
+                            mesCreado = mesCreadoTexto?.let(YearMonth::parse),
+                            onMesCreadoConsumido = {
+                                backStackEntry.savedStateHandle.remove<String>("mes_creado")
+                            },
+                            onIrAInicio = { irASeccion(navController, Rutas.INICIO) },
+                            onNuevoMovimiento = { navController.navigate(Rutas.NUEVO_MOVIMIENTO) }
+                        )
+                    }
+                    composable(Rutas.NUEVO_MOVIMIENTO) {
+                        NuevoMovimientoScreen(
+                            usuario = usuario,
+                            onVolver = { navController.popBackStack() },
+                            onGuardado = { mes ->
+                                navController.previousBackStackEntry
+                                    ?.savedStateHandle
+                                    ?.set("mes_creado", mes.toString())
+                                navController.popBackStack()
+                            }
+                        )
+                    }
                     composable(Rutas.INVERSIONES) { PendienteScreen(titulo = "Inversiones") }
                     composable(Rutas.AJUSTES) {
                         AjustesScreen(usuario = usuario, onCerrarSesion = onCerrarSesion)

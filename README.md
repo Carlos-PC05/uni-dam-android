@@ -42,7 +42,7 @@ compartido hay que coordinarlo con el equipo para no sobrescribir las de otras r
    sin dar el acceso por bueno y sin perder el formulario.
 6. Ajustes → Cerrar sesión: vuelve al login y Atrás sale de la app. Entrar con una
    segunda cuenta muestra solo sus datos; la primera recupera su perfil en otro dispositivo.
-7. Movimientos e Inversiones aparecen como secciones pendientes.
+7. Inversiones aparece como sección pendiente.
 
 ## Pruebas
 
@@ -72,6 +72,22 @@ compartido hay que coordinarlo con el equipo para no sobrescribir las de otras r
    mediante el selector de signo y uno con tres decimales (rechazado).
 2. Guardar el saldo: Inicio muestra el efectivo y la fecha de registro. Al reabrir la app se mantiene.
 3. Modo avión al guardar: aviso de conexión y el formulario se conserva incluso al rotar o cambiar de pestaña.
+
+## Movimientos y flujo de caja mensual
+
+- Antes de tener un saldo inicial configurado, **Movimientos** indica que debe establecerse primero en Inicio y no permite altas (también bloqueado en `firestore.rules`).
+- El formulario de **Nuevo movimiento** solicita importe positivo con hasta dos decimales, categoría fija (`Ingreso`, `Ocio`, `Vivienda`, `Comida`, `Transporte`, `Salud`, `Otros`), fecha entre la fecha del saldo inicial y hoy, y nota opcional de hasta 200 caracteres.
+- Cada movimiento se guarda en `usuarios/{uid}/movimientos/{id}` con un identificador generado por formulario y transacción idempotente, de modo que doble pulsación o reintentos tras fallo de red no duplican el registro.
+- **Movimientos** muestra la lista mensual en `LazyColumn` ordenada de más reciente a más antigua, con signo explícito e importe en verde semántico para `Ingreso`.
+- **Inicio** permite cambiar de mes entre el del saldo inicial y el actual y muestra ingresos, gastos y flujo de caja cotidiano (a cero en meses sin movimientos), además del efectivo actualizado.
+
+### Demostración de movimientos
+
+1. Con una cuenta recién creada sin saldo inicial, abrir **Movimientos**: se muestra el aviso y el botón **Ir a Inicio**.
+2. Guardar en Inicio un saldo inicial de `1.000` € y entrar en **Movimientos**: lista vacía en el mes actual.
+3. Pulsar **Nuevo movimiento** y probar los límites: importe `0` o `10,999` (rechazado), intentar elegir fecha anterior al saldo inicial o futura (bloqueado en el selector), y guardar un `Ingreso` de `500` € y un gasto de `Comida` de `200` €.
+4. Volver a **Inicio**: muestra `1.300,00 €` de efectivo y en el resumen mensual `+500,00 €` de ingresos, `-200,00 €` de gastos y `+300,00 €` de flujo de caja cotidiano.
+5. Activar modo avión al guardar otro movimiento: aparece el error de conexión sin perder los datos del formulario; desactivar modo avión y reintentar guarda el movimiento una sola vez.
 
 ## Integración continua
 

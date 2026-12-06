@@ -4,9 +4,15 @@ import com.example.aplicacion.data.repository.ErrorRemoto
 import com.example.aplicacion.data.repository.SaldoRepository
 import com.example.aplicacion.model.SaldoInicial
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
-// Repositorio en memoria para probar el ViewModel sin Firebase
+// Repositorio en memoria para probar ViewModels sin Firebase
 class FakeSaldoRepository : SaldoRepository {
+
+    private val _cambios = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    override val cambios: SharedFlow<String> = _cambios.asSharedFlow()
 
     val guardados = mutableMapOf<String, SaldoInicial>()
     var errorCarga: ErrorRemoto? = null
@@ -38,10 +44,13 @@ class FakeSaldoRepository : SaldoRepository {
             throw fallo
         }
         val existente = guardados[uid]
-        if (existente != null) {
-            return existente
+        val confirmado = if (existente != null) {
+            existente
+        } else {
+            guardados[uid] = saldo
+            saldo
         }
-        guardados[uid] = saldo
-        return saldo
+        _cambios.tryEmit(uid)
+        return confirmado
     }
 }

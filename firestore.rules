@@ -39,5 +39,36 @@ service cloud.firestore {
       allow get: if esPropietario(uid);
       allow create: if esPropietario(uid) && saldoValido();
     }
+
+    function saldoInicialRef(uid) {
+      return /databases/$(database)/documents/usuarios/$(uid)/efectivo/saldoInicial;
+    }
+
+    // MOVIMIENTO VÁLIDO: positivo, categoría fija, nota <= 200 y fecha en [saldoInicial, hoy]
+    function movimientoValido(uid) {
+      let datos = request.resource.data;
+      return datos.keys().hasOnly(['centimos', 'dia', 'categoria', 'nota', 'creadoEn'])
+        && datos.centimos is int
+        && datos.centimos > 0
+        && datos.dia is int
+        && datos.dia >= -719162
+        && datos.dia <= 2932896
+        && datos.dia * 86400000 <= (request.time + duration.value(14, 'h')).toMillis()
+        && datos.categoria is string
+        && datos.categoria in ['INGRESO', 'OCIO', 'VIVIENDA', 'COMIDA', 'TRANSPORTE', 'SALUD', 'OTROS']
+        && datos.nota is string
+        && datos.nota.size() <= 200
+        && datos.creadoEn is int
+        && datos.creadoEn >= 0
+        && exists(saldoInicialRef(uid))
+        && datos.dia >= get(saldoInicialRef(uid)).data.dia;
+    }
+
+    // MOVIMIENTOS PRIVADOS (creación idempotente sin modificación ni borrado en este ticket)
+    match /usuarios/{uid}/movimientos/{movimientoId} {
+      allow read: if esPropietario(uid);
+      allow create: if esPropietario(uid) && movimientoValido(uid);
+      allow update, delete: if false;
+    }
   }
 }

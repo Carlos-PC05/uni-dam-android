@@ -1,10 +1,16 @@
 package com.example.aplicacion.ui.inicio
 
 import com.example.aplicacion.data.repository.ErrorRemoto
+import com.example.aplicacion.model.CategoriaMovimiento
+import com.example.aplicacion.model.Movimiento
+import com.example.aplicacion.model.ResumenMensual
 import com.example.aplicacion.model.SaldoInicial
 import com.example.aplicacion.ui.auth.MainDispatcherRule
+import com.example.aplicacion.ui.movimientos.FakeMovimientoRepository
 import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -14,6 +20,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class InicioViewModelTest {
 
     @get:Rule
@@ -21,7 +28,8 @@ class InicioViewModelTest {
 
     private val hoy = LocalDate.of(2026, 12, 3)
     private val repositorio = FakeSaldoRepository()
-    private val viewModel = InicioViewModel(repositorio) { hoy }
+    private val movimientos = FakeMovimientoRepository()
+    private val viewModel by lazy { InicioViewModel(repositorio, movimientos) { hoy } }
 
     private fun cargarSinSaldo() {
         viewModel.cargarSiHaceFalta("ana")
@@ -44,7 +52,10 @@ class InicioViewModelTest {
         viewModel.cargarSiHaceFalta("ana")
         advanceUntilIdle()
 
-        assertEquals(InicioUiState.Cargado(saldo), viewModel.estado.value)
+        val cargado = viewModel.estado.value as InicioUiState.Cargado
+        assertEquals(saldo, cargado.saldo)
+        assertEquals(150000L, cargado.efectivoCentimos)
+        assertEquals(YearMonth.of(2026, 12), cargado.mesSeleccionado)
     }
 
     @Test
@@ -74,7 +85,8 @@ class InicioViewModelTest {
         )
         for ((texto, negativo, centimos) in casos) {
             val repo = FakeSaldoRepository()
-            val vm = InicioViewModel(repo) { hoy }
+            val movRepo = FakeMovimientoRepository()
+            val vm = InicioViewModel(repo, movRepo) { hoy }
             vm.cargarSiHaceFalta("ana")
             advanceUntilIdle()
 
@@ -84,7 +96,9 @@ class InicioViewModelTest {
             advanceUntilIdle()
 
             val esperado = SaldoInicial(centimos, hoy)
-            assertEquals(InicioUiState.Cargado(esperado), vm.estado.value)
+            val cargado = vm.estado.value as InicioUiState.Cargado
+            assertEquals(esperado, cargado.saldo)
+            assertEquals(centimos, cargado.efectivoCentimos)
             assertEquals(esperado, repo.guardados["ana"])
         }
     }
@@ -103,7 +117,8 @@ class InicioViewModelTest {
         advanceUntilIdle()
 
         val esperado = SaldoInicial(-3050L, hoy)
-        assertEquals(InicioUiState.Cargado(esperado), viewModel.estado.value)
+        val cargado = viewModel.estado.value as InicioUiState.Cargado
+        assertEquals(esperado, cargado.saldo)
         assertEquals(esperado, repositorio.guardados["ana"])
     }
 
@@ -180,7 +195,8 @@ class InicioViewModelTest {
         servidor.complete(Unit)
         advanceUntilIdle()
 
-        assertEquals(InicioUiState.Cargado(SaldoInicial(10000L, hoy)), viewModel.estado.value)
+        val cargado = viewModel.estado.value as InicioUiState.Cargado
+        assertEquals(SaldoInicial(10000L, hoy), cargado.saldo)
     }
 
     @Test
@@ -192,11 +208,11 @@ class InicioViewModelTest {
 
         viewModel.cargarSiHaceFalta("ana")
         advanceUntilIdle()
-        assertEquals(InicioUiState.Cargado(saldoAna), viewModel.estado.value)
+        assertEquals(saldoAna, (viewModel.estado.value as InicioUiState.Cargado).saldo)
 
         viewModel.cargarSiHaceFalta("beto")
         advanceUntilIdle()
-        assertEquals(InicioUiState.Cargado(saldoBeto), viewModel.estado.value)
+        assertEquals(saldoBeto, (viewModel.estado.value as InicioUiState.Cargado).saldo)
     }
 
     @Test
@@ -232,6 +248,99 @@ class InicioViewModelTest {
         viewModel.guardar("ana")
         advanceUntilIdle()
 
-        assertEquals(InicioUiState.Cargado(otro), viewModel.estado.value)
+        val cargado = viewModel.estado.value as InicioUiState.Cargado
+        assertEquals(otro, cargado.saldo)
+    }
+
+    @Test
+    fun calculaEfectivoYResumenMensualConMovimientos() = runTest {
+        repositorio.guardados["ana"] = SaldoInicial(100_000L, LocalDate.of(2026, 12, 1))
+        movimientos.agregarDirecto(
+            "ana",
+            Movimiento("m1", 50_000L, LocalDate.of(2026, 12, 2), CategoriaMovimiento.INGRESO, "", 1L)
+        )
+        movimientos.agregarDirecto(
+            "ana",
+            Movimiento("m2", 20_000L, LocalDate.of(2026, 12, 3), CategoriaMovimiento.COMIDA, "", 2L)
+        )
+
+        viewModel.cargarSiHaceFalta("ana")
+        advanceUntilIdle()
+
+        val cargado = viewModel.estado.value as InicioUiState.Cargado
+        assertEquals(130_000L, cargado.efectivoCentimos)
+        assertEquals(
+            ResumenMensual(YearMonth.of(2026, 12), 50_000L, 20_000L),
+            cargado.resumenMensual
+        )
+        assertEquals(30_000L, cargado.resumenMensual.flujoCajaCentimos)
+    }
+
+    @Test
+    fun permiteCambiarDeMesAcotadoYMesVacioMuestraCeros() = runTest {
+        repositorio.guardados["ana"] = SaldoInicial(50_000L, LocalDate.of(2026, 10, 5))
+        movimientos.agregarDirecto(
+            "ana",
+            Movimiento("m1", 10_000L, LocalDate.of(2026, 10, 10), CategoriaMovimiento.OCIO, "", 1L)
+        )
+
+        viewModel.cargarSiHaceFalta("ana")
+        advanceUntilIdle()
+
+        viewModel.mesSiguiente()
+        assertEquals(YearMonth.of(2026, 12), (viewModel.estado.value as InicioUiState.Cargado).mesSeleccionado)
+
+        viewModel.mesAnterior()
+        val noviembre = viewModel.estado.value as InicioUiState.Cargado
+        assertEquals(YearMonth.of(2026, 11), noviembre.mesSeleccionado)
+        assertEquals(0L, noviembre.resumenMensual.ingresosCentimos)
+        assertEquals(0L, noviembre.resumenMensual.gastosCentimos)
+        assertEquals(0L, noviembre.resumenMensual.flujoCajaCentimos)
+
+        viewModel.mesAnterior()
+        val octubre = viewModel.estado.value as InicioUiState.Cargado
+        assertEquals(YearMonth.of(2026, 10), octubre.mesSeleccionado)
+        assertEquals(10_000L, octubre.resumenMensual.gastosCentimos)
+
+        viewModel.mesAnterior()
+        assertEquals(YearMonth.of(2026, 10), (viewModel.estado.value as InicioUiState.Cargado).mesSeleccionado)
+    }
+
+    @Test
+    fun refrescaEfectivoYResumenTrasNuevoMovimientoConservandoElMesSeleccionado() = runTest {
+        repositorio.guardados["ana"] = SaldoInicial(100_000L, LocalDate.of(2026, 11, 1))
+        viewModel.cargarSiHaceFalta("ana")
+        advanceUntilIdle()
+
+        viewModel.mesAnterior()
+        assertEquals(YearMonth.of(2026, 11), (viewModel.estado.value as InicioUiState.Cargado).mesSeleccionado)
+
+        movimientos.crear(
+            "ana",
+            Movimiento("m1", 25_000L, LocalDate.of(2026, 11, 15), CategoriaMovimiento.INGRESO, "", 1L)
+        )
+        advanceUntilIdle()
+
+        val cargado = viewModel.estado.value as InicioUiState.Cargado
+        assertEquals(YearMonth.of(2026, 11), cargado.mesSeleccionado)
+        assertEquals(125_000L, cargado.efectivoCentimos)
+        assertEquals(25_000L, cargado.resumenMensual.ingresosCentimos)
+    }
+
+    @Test
+    fun falloAlListarMovimientosMuestraErrorYPermiteReintentar() = runTest {
+        repositorio.guardados["ana"] = SaldoInicial(10_000L, hoy)
+        movimientos.errorCarga = ErrorRemoto("Sin conexión.")
+
+        viewModel.cargarSiHaceFalta("ana")
+        advanceUntilIdle()
+
+        assertEquals(InicioUiState.ErrorCarga("Sin conexión."), viewModel.estado.value)
+
+        movimientos.errorCarga = null
+        viewModel.reintentar("ana")
+        advanceUntilIdle()
+
+        assertTrue(viewModel.estado.value is InicioUiState.Cargado)
     }
 }
