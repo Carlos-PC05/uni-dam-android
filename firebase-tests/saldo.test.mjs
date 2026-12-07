@@ -1,7 +1,9 @@
+import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { deleteDoc, doc, getDoc, runTransaction, setDoc, updateDoc } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, runTransaction, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import { usarEntorno } from './entorno.mjs';
+import { conVersion, rutaEstado } from './version.mjs';
 
 const { ana, beto, sinSesion, limpiar } = usarEntorno();
 
@@ -31,11 +33,39 @@ test('otro usuario o sin sesión no pueden crear el saldo ajeno', async () => {
   await assertFails(setDoc(doc(sinSesion(), RUTA), { centimos: 1000, dia: hoy }));
 });
 
-test('el saldo no se puede sobrescribir, modificar ni borrar', async () => {
+test('el saldo no se puede borrar ni modificar sin subir la versión del efectivo', async () => {
   await assertSucceeds(setDoc(doc(ana(), RUTA), { centimos: 1000, dia: hoy }));
   await assertFails(setDoc(doc(ana(), RUTA), { centimos: 2000, dia: hoy }));
   await assertFails(updateDoc(doc(ana(), RUTA), { centimos: 2000 }));
   await assertFails(deleteDoc(doc(ana(), RUTA)));
+  const db = ana();
+  await assertFails(conVersion(db, 'ana', t => t.delete(doc(db, RUTA))));
+});
+
+test('corregir el saldo cambia el importe, incluso a cero o negativo, pero nunca la fecha', async () => {
+  const db = ana();
+  const saldo = doc(db, RUTA);
+  await assertSucceeds(setDoc(saldo, { centimos: 100_000, dia: hoy - 3 }));
+
+  for (const centimos of [110_000, 0, -2_550]) {
+    await assertSucceeds(conVersion(db, 'ana', t => t.update(saldo, { centimos })));
+  }
+  assert.deepEqual((await getDoc(saldo)).data(), { centimos: -2_550, dia: hoy - 3 });
+
+  for (const cambio of [{ dia: hoy - 2 }, { centimos: 10.5 }, { centimos: '1000' }, { nota: 'x' }]) {
+    await assertFails(conVersion(db, 'ana', t => t.update(saldo, cambio)));
+  }
+  assert.deepEqual((await getDoc(saldo)).data(), { centimos: -2_550, dia: hoy - 3 });
+});
+
+test('otro usuario no puede corregir el saldo ajeno', async () => {
+  await setDoc(doc(ana(), RUTA), { centimos: 1000, dia: hoy });
+  for (const intruso of [beto(), sinSesion()]) {
+    const lote = writeBatch(intruso);
+    lote.update(doc(intruso, RUTA), { centimos: 5000 });
+    lote.set(doc(intruso, rutaEstado('ana')), { version: 1, ajustes: 0 });
+    await assertFails(lote.commit());
+  }
 });
 
 test('el saldo exige céntimos enteros, día válido y ningún otro campo', async () => {
