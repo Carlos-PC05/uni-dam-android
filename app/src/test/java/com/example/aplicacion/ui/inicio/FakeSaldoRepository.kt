@@ -44,4 +44,15 @@ class FakeSaldoRepository : SaldoRepository {
         guardados[uid] = saldo
         return saldo
     }
+
+    var llamadasCorreccion = 0
+
+    override suspend fun corregir(uid: String, centimos: Long): SaldoInicial {
+        llamadasCorreccion++
+        esperaServidor?.await()
+        errorGuardado?.let { throw it }
+        val corregido = checkNotNull(guardados[uid]).copy(centimos = centimos)
+        guardados[uid] = corregido
+        return corregido
+    }
 }

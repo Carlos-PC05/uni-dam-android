@@ -20,12 +20,16 @@ class FirebaseMovimientosRepository(private val firestore: FirebaseFirestore) : 
 
     override suspend fun crear(uid: String, movimiento: Movimiento): Movimiento = llamadaRemota {
         val referencia = coleccion(uid).document(movimiento.id)
+        val estado = referenciaEstado(firestore, uid)
         firestore.runTransaction { transaccion ->
+            // Todas las lecturas antes de cualquier escritura
             val existente = transaccion.get(referencia)
+            val version = leerEstado(transaccion.get(estado))
             if (existente.exists()) {
                 leer(existente)
             } else {
                 transaccion.set(referencia, datos(movimiento))
+                transaccion.subirVersion(estado, version)
                 movimiento
             }
         }.await()
@@ -33,10 +37,15 @@ class FirebaseMovimientosRepository(private val firestore: FirebaseFirestore) : 
 
     override suspend fun actualizar(uid: String, movimiento: Movimiento): Movimiento = llamadaRemota {
         val referencia = coleccion(uid).document(movimiento.id)
+        val estado = referenciaEstado(firestore, uid)
         // Un set sobre un documento borrado lo volvería a crear: se comprueba antes en la misma transacción
         val existia = firestore.runTransaction { transaccion ->
             val existe = transaccion.get(referencia).exists()
-            if (existe) transaccion.set(referencia, datos(movimiento))
+            val version = leerEstado(transaccion.get(estado))
+            if (existe) {
+                transaccion.set(referencia, datos(movimiento))
+                transaccion.subirVersion(estado, version)
+            }
             existe
         }.await()
         if (!existia) throw MovimientoNoEncontrado()
@@ -47,8 +56,15 @@ class FirebaseMovimientosRepository(private val firestore: FirebaseFirestore) : 
     // una transacción falla en vez de quedarse pendiente
     override suspend fun eliminar(uid: String, id: String) = llamadaRemota {
         val referencia = coleccion(uid).document(id)
+        val estado = referenciaEstado(firestore, uid)
         firestore.runTransaction { transaccion ->
-            transaccion.delete(referencia)
+            val existe = transaccion.get(referencia).exists()
+            val version = leerEstado(transaccion.get(estado))
+            // Si ya no existe no hay nada que cambiar en el efectivo
+            if (existe) {
+                transaccion.delete(referencia)
+                transaccion.subirVersion(estado, version)
+            }
             Unit
         }.await()
     }
