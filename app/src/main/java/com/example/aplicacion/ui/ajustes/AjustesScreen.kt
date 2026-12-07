@@ -29,7 +29,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.aplicacion.R
-import com.example.aplicacion.model.Usuario
+import com.example.aplicacion.domain.acceso.Usuario
 
 @Composable
 fun AjustesScreen(usuario: Usuario, onCerrarSesion: () -> Unit) {

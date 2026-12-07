@@ -2,7 +2,7 @@ package com.example.aplicacion.ui.inicio
 
 import com.example.aplicacion.data.repository.ErrorRemoto
 import com.example.aplicacion.data.repository.SaldoRepository
-import com.example.aplicacion.model.SaldoInicial
+import com.example.aplicacion.domain.efectivo.SaldoInicial
 import kotlinx.coroutines.CompletableDeferred
 
 // Repositorio en memoria para probar el ViewModel sin Firebase

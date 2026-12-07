@@ -27,10 +27,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.example.aplicacion.domain.LIMITE_NOTA_MOVIMIENTO
-import com.example.aplicacion.domain.fechaMovimientoValida
-import com.example.aplicacion.model.CategoriaMovimiento
-import com.example.aplicacion.model.SaldoInicial
+import com.example.aplicacion.domain.efectivo.LIMITE_NOTA_MOVIMIENTO
+import com.example.aplicacion.domain.efectivo.fechaMovimientoValida
+import com.example.aplicacion.domain.efectivo.CategoriaMovimiento
+import com.example.aplicacion.domain.efectivo.SaldoInicial
 import com.example.aplicacion.ui.componentes.BotonPrincipal
 import com.example.aplicacion.ui.componentes.CampoTexto
 import com.example.aplicacion.ui.componentes.MensajeError

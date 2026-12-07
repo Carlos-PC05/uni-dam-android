@@ -46,8 +46,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.aplicacion.model.Movimiento
-import com.example.aplicacion.model.Usuario
+import com.example.aplicacion.domain.efectivo.Movimiento
+import com.example.aplicacion.domain.acceso.Usuario
 import com.example.aplicacion.ui.componentes.MensajeError
 import com.example.aplicacion.ui.componentes.SelectorMes
 import com.example.aplicacion.ui.componentes.formatearEurosConSigno

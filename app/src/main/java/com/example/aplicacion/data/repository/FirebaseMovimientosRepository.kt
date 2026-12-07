@@ -1,7 +1,7 @@
 package com.example.aplicacion.data.repository
 
-import com.example.aplicacion.model.CategoriaMovimiento
-import com.example.aplicacion.model.Movimiento
+import com.example.aplicacion.domain.efectivo.CategoriaMovimiento
+import com.example.aplicacion.domain.efectivo.Movimiento
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source

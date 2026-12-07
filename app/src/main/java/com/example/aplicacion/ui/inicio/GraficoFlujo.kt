@@ -18,7 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.aplicacion.domain.ResumenEfectivo
+import com.example.aplicacion.domain.efectivo.ResumenEfectivo
 import com.example.aplicacion.ui.componentes.formatearEurosConSigno
 import com.example.aplicacion.ui.theme.colorImportePositivo
 import ir.ehsannarmani.compose_charts.ColumnChart

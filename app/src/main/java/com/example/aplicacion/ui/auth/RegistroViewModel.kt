@@ -4,11 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.aplicacion.data.repository.AuthError
 import com.example.aplicacion.data.repository.AuthRepository
-import com.example.aplicacion.domain.validarContrasenaNueva
-import com.example.aplicacion.domain.validarCorreo
-import com.example.aplicacion.domain.validarNombre
-import com.example.aplicacion.domain.validarRepeticion
-import com.example.aplicacion.model.Usuario
+import com.example.aplicacion.domain.acceso.validarContrasenaNueva
+import com.example.aplicacion.domain.acceso.validarCorreo
+import com.example.aplicacion.domain.acceso.validarNombre
+import com.example.aplicacion.domain.acceso.validarRepeticion
+import com.example.aplicacion.domain.acceso.Usuario
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow

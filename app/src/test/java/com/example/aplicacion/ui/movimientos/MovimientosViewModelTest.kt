@@ -3,9 +3,9 @@ package com.example.aplicacion.ui.movimientos
 import androidx.lifecycle.SavedStateHandle
 import com.example.aplicacion.data.repository.ErrorRemoto
 import com.example.aplicacion.data.repository.MovimientosRepository
-import com.example.aplicacion.model.CategoriaMovimiento
-import com.example.aplicacion.model.Movimiento
-import com.example.aplicacion.model.SaldoInicial
+import com.example.aplicacion.domain.efectivo.CategoriaMovimiento
+import com.example.aplicacion.domain.efectivo.Movimiento
+import com.example.aplicacion.domain.efectivo.SaldoInicial
 import com.example.aplicacion.ui.auth.MainDispatcherRule
 import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred

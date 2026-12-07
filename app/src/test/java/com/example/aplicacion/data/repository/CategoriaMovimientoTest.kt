@@ -1,6 +1,6 @@
 package com.example.aplicacion.data.repository
 
-import com.example.aplicacion.model.CategoriaMovimiento
+import com.example.aplicacion.domain.efectivo.CategoriaMovimiento
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
