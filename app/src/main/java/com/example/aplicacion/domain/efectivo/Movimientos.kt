@@ -1,7 +1,5 @@
-package com.example.aplicacion.domain
+package com.example.aplicacion.domain.efectivo
 
-import com.example.aplicacion.model.Movimiento
-import com.example.aplicacion.model.SaldoInicial
 import java.math.BigInteger
 import java.time.LocalDate
 import java.time.YearMonth

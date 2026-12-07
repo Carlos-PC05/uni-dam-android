@@ -1,4 +1,4 @@
-package com.example.aplicacion.domain
+package com.example.aplicacion.domain.acceso
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull

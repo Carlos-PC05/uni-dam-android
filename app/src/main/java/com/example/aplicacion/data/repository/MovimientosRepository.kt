@@ -1,6 +1,6 @@
 package com.example.aplicacion.data.repository
 
-import com.example.aplicacion.model.Movimiento
+import com.example.aplicacion.domain.efectivo.Movimiento
 
 interface MovimientosRepository {
     suspend fun cargar(uid: String): List<Movimiento>

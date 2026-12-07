@@ -1,4 +1,4 @@
-package com.example.aplicacion.domain
+package com.example.aplicacion.domain.efectivo
 
 fun validarImporte(texto: String): String? {
     if (texto.isBlank()) {

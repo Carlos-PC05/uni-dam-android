@@ -36,11 +36,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.aplicacion.domain.ResumenEfectivo
-import com.example.aplicacion.domain.resumirEfectivo
-import com.example.aplicacion.model.Movimiento
-import com.example.aplicacion.model.SaldoInicial
-import com.example.aplicacion.model.Usuario
+import com.example.aplicacion.domain.efectivo.ResumenEfectivo
+import com.example.aplicacion.domain.efectivo.resumirEfectivo
+import com.example.aplicacion.domain.efectivo.Movimiento
+import com.example.aplicacion.domain.efectivo.SaldoInicial
+import com.example.aplicacion.domain.acceso.Usuario
 import com.example.aplicacion.ui.componentes.BotonPrincipal
 import com.example.aplicacion.ui.componentes.CampoTexto
 import com.example.aplicacion.ui.componentes.MensajeError

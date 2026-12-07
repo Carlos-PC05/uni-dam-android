@@ -1,7 +1,7 @@
 package com.example.aplicacion.ui.navigation
 
 import com.example.aplicacion.data.repository.AuthError
-import com.example.aplicacion.model.Usuario
+import com.example.aplicacion.domain.acceso.Usuario
 import com.example.aplicacion.ui.auth.FakeAuthRepository
 import com.example.aplicacion.ui.auth.MainDispatcherRule
 import kotlinx.coroutines.test.advanceUntilIdle

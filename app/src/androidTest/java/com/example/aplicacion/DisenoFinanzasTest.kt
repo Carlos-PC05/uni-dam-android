@@ -11,7 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.example.aplicacion.domain.ResumenEfectivo
+import com.example.aplicacion.domain.efectivo.ResumenEfectivo
 import com.example.aplicacion.ui.componentes.CampoContrasena
 import com.example.aplicacion.ui.componentes.SelectorMes
 import com.example.aplicacion.ui.componentes.formatearEurosConSigno

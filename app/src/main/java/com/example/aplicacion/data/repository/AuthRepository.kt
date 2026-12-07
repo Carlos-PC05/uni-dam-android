@@ -1,6 +1,6 @@
 package com.example.aplicacion.data.repository
 
-import com.example.aplicacion.model.Usuario
+import com.example.aplicacion.domain.acceso.Usuario
 
 interface AuthRepository {
 

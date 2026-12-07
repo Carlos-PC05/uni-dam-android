@@ -2,7 +2,7 @@ package com.example.aplicacion.ui.auth
 
 import com.example.aplicacion.data.repository.AuthError
 import com.example.aplicacion.data.repository.AuthRepository
-import com.example.aplicacion.model.Usuario
+import com.example.aplicacion.domain.acceso.Usuario
 import kotlinx.coroutines.CompletableDeferred
 
 // Repositorio en memoria para probar los ViewModel sin Firebase

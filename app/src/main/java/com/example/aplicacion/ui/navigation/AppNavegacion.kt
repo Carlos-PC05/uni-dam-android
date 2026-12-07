@@ -45,7 +45,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.example.aplicacion.model.Usuario
+import com.example.aplicacion.domain.acceso.Usuario
 import com.example.aplicacion.ui.ajustes.AjustesScreen
 import com.example.aplicacion.ui.auth.BienvenidaScreen
 import com.example.aplicacion.ui.auth.LoginScreen

@@ -1,6 +1,6 @@
 package com.example.aplicacion.data.repository
 
-import com.example.aplicacion.model.SaldoInicial
+import com.example.aplicacion.domain.efectivo.SaldoInicial
 
 interface SaldoRepository {
 

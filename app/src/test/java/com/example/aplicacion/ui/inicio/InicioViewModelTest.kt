@@ -1,7 +1,7 @@
 package com.example.aplicacion.ui.inicio
 
 import com.example.aplicacion.data.repository.ErrorRemoto
-import com.example.aplicacion.model.SaldoInicial
+import com.example.aplicacion.domain.efectivo.SaldoInicial
 import com.example.aplicacion.ui.auth.MainDispatcherRule
 import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred

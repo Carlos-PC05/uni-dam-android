@@ -1,4 +1,4 @@
-package com.example.aplicacion.model
+package com.example.aplicacion.domain.acceso
 
 data class Usuario(
     val uid: String,
