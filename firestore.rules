@@ -59,15 +59,26 @@ service cloud.firestore {
         && getAfter(rutaEstado(uid)).data.version == versionAntes(uid) + 1;
     }
 
-    function estadoValido() {
+    function rutaComprobante(uid, id) {
+      return /databases/$(database)/documents/usuarios/$(uid)/ajustes/$(id);
+    }
+
+    // Cambiar la suma de ajustes exige crear a la vez el comprobante NUEVO de ultimoAjuste:
+    // un ajuste ya aplicado no puede volver a sumarse, aunque después haya habido otros
+    function estadoValido(uid) {
       let datos = request.resource.data;
       let antes = resource == null ? 0 : resource.data.version;
+      let ajustesAntes = resource == null ? 0 : resource.data.ajustes;
       return datos.keys().hasOnly(['version', 'ajustes', 'ultimoAjuste'])
         && datos.keys().hasAll(['version', 'ajustes'])
         && datos.version is int && datos.version == antes + 1
         && datos.ajustes is int
         && (!('ultimoAjuste' in datos)
-          || datos.ultimoAjuste.matches('[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'));
+          || datos.ultimoAjuste.matches('[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'))
+        && (datos.ajustes == ajustesAntes
+          || ('ultimoAjuste' in datos
+            && !exists(rutaComprobante(uid, datos.ultimoAjuste))
+            && existsAfter(rutaComprobante(uid, datos.ultimoAjuste))));
     }
 
     // Corregir el saldo inicial: solo cambia el importe, nunca la fecha
@@ -95,7 +106,18 @@ service cloud.firestore {
     // VERSIÓN Y SUMA DE AJUSTES; NO SE BORRA
     match /usuarios/{uid}/efectivo/estado {
       allow get: if esPropietario(uid);
-      allow create, update: if esPropietario(uid) && estadoValido();
+      allow create, update: if esPropietario(uid) && estadoValido(uid);
+    }
+
+    // COMPROBANTE DE CADA AJUSTE: solo se crea junto a su ajuste y no se modifica ni se borra
+    match /usuarios/{uid}/ajustes/{id} {
+      allow get: if esPropietario(uid);
+      allow create: if esPropietario(uid)
+        && id.matches('[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
+        && request.resource.data.keys().hasOnly(['version'])
+        && subeVersion(uid)
+        && getAfter(rutaEstado(uid)).data.get('ultimoAjuste', '') == id
+        && request.resource.data.version == getAfter(rutaEstado(uid)).data.version;
     }
 
     match /usuarios/{uid}/movimientos/{id} {

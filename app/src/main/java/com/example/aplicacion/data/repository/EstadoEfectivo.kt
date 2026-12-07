@@ -14,7 +14,7 @@ internal data class EstadoEfectivo(
     val version: Long = 0,
     // Suma de todos los ajustes, en céntimos
     val ajustes: Long = 0,
-    // Último intento de ajuste confirmado: un reintento con el mismo id no se aplica dos veces
+    // Id del último ajuste: las reglas exigen crear su comprobante al cambiar la suma
     val ultimoAjuste: String? = null
 )
 
@@ -30,6 +30,33 @@ internal fun leerEstado(documento: DocumentSnapshot): EstadoEfectivo {
         ajustes = checkNotNull(documento.getLong("ajustes")),
         ultimoAjuste = documento.getString("ultimoAjuste")
     )
+}
+
+// COMPROBANTES DE AJUSTE
+// Uno por id, creado en la misma transacción que el ajuste y nunca modificado ni borrado.
+// Recordar solo el último id no basta: si A pierde la respuesta y B ajusta después,
+// el reintento de A ya no vería su id y volvería a aplicarse encima del ajuste de B.
+internal fun referenciaComprobante(firestore: FirebaseFirestore, uid: String, idIntento: String): DocumentReference {
+    return firestore.collection("usuarios").document(uid).collection("ajustes").document(idIntento)
+}
+
+internal sealed interface DecisionAjuste {
+    data object YaAplicado : DecisionAjuste
+    data object VersionCambiada : DecisionAjuste
+    data class Aplicar(val estado: EstadoEfectivo) : DecisionAjuste
+}
+
+/** Lo que hace la transacción del ajuste con lo que ha leído; separado para probarlo sin Firebase. */
+internal fun decidirAjuste(
+    actual: EstadoEfectivo,
+    comprobanteExiste: Boolean,
+    versionLeida: Long,
+    total: Long,
+    idIntento: String
+): DecisionAjuste = when {
+    comprobanteExiste -> DecisionAjuste.YaAplicado
+    actual.version != versionLeida -> DecisionAjuste.VersionCambiada
+    else -> DecisionAjuste.Aplicar(EstadoEfectivo(actual.version + 1, total, idIntento))
 }
 
 internal fun Transaction.guardarEstado(referencia: DocumentReference, estado: EstadoEfectivo) {
