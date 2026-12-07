@@ -21,7 +21,8 @@ class InicioViewModelTest {
 
     private val hoy = LocalDate.of(2026, 12, 3)
     private val repositorio = FakeSaldoRepository()
-    private val viewModel = InicioViewModel(repositorio) { hoy }
+    private val efectivo = FakeEfectivoRepository()
+    private val viewModel = InicioViewModel(repositorio, efectivo) { hoy }
 
     private fun cargarSinSaldo() {
         viewModel.cargarSiHaceFalta("ana")
@@ -74,7 +75,7 @@ class InicioViewModelTest {
         )
         for ((texto, negativo, centimos) in casos) {
             val repo = FakeSaldoRepository()
-            val vm = InicioViewModel(repo) { hoy }
+            val vm = InicioViewModel(repo, FakeEfectivoRepository()) { hoy }
             vm.cargarSiHaceFalta("ana")
             advanceUntilIdle()
 
