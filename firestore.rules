@@ -58,7 +58,9 @@ service cloud.firestore {
 
     match /usuarios/{uid}/movimientos/{id} {
       allow read: if esPropietario(uid);
-      allow create: if esPropietario(uid) && movimientoValido(uid, id);
+      // Editar exige las mismas validaciones que crear sobre el documento resultante
+      allow create, update: if esPropietario(uid) && movimientoValido(uid, id);
+      allow delete: if esPropietario(uid);
     }
   }
 }
