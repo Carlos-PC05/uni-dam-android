@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.aplicacion.R
+import com.example.aplicacion.data.repository.MOVIMIENTO_NO_EXISTE
 import com.example.aplicacion.domain.efectivo.CategoriaMovimiento
 import com.example.aplicacion.domain.efectivo.Movimiento
 import com.example.aplicacion.domain.efectivo.filtrarMovimientos
@@ -244,7 +245,8 @@ fun DetalleMovimientoScreen(
                 is CargaMovimientos.Cargada -> {
                     val movimiento = carga.movimientos.find { it.id == id }
                     if (movimiento == null) {
-                        Text("El movimiento no está disponible.")
+                        if (estado.retirado == id) MensajeError(MOVIMIENTO_NO_EXISTE)
+                        else Text("El movimiento no está disponible.")
                     } else if (edicion != null) {
                         // MISMO FORMULARIO QUE AL CREAR
                         FormularioMovimiento(

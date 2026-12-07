@@ -13,7 +13,7 @@ internal const val SESION_NO_VALIDA = "Tu sesión ya no es válida. Vuelve a ini
 internal const val ERROR_GENERICO = "Algo ha fallado. Vuelve a intentarlo."
 
 // Error con un mensaje que se puede mostrar tal cual en la interfaz
-class ErrorRemoto(val mensaje: String) : Exception(mensaje)
+open class ErrorRemoto(val mensaje: String) : Exception(mensaje)
 
 /** Ejecuta una operación suspendida aplicando el tiempo máximo estándar de red. */
 internal suspend fun <T> conTiempoMaximo(accion: suspend () -> T): T {

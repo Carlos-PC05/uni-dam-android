@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.aplicacion.data.repository.ErrorRemoto
+import com.example.aplicacion.data.repository.MovimientoNoEncontrado
 import com.example.aplicacion.data.repository.MovimientosRepository
 import com.example.aplicacion.domain.efectivo.LIMITE_NOTA_MOVIMIENTO
 import com.example.aplicacion.domain.efectivo.fechaMovimientoValida
@@ -62,7 +63,9 @@ data class MovimientosUiState(
     val confirmado: Movimiento? = null,
     val edicion: EdicionMovimiento? = null,
     val actualizado: Movimiento? = null,
-    val eliminacion: Eliminacion? = null
+    val eliminacion: Eliminacion? = null,
+    // Id del movimiento retirado al descubrir que ya no existía en Firestore
+    val retirado: String? = null
 )
 
 private const val BORRADOR = "borradorMovimiento"
@@ -230,6 +233,15 @@ class MovimientosViewModel internal constructor(
                         carga = it.carga.conMovimientos { lista -> lista.map { m -> if (m.id == confirmado.id) confirmado else m } },
                         edicion = null,
                         actualizado = confirmado
+                    )
+                }
+            } catch (e: MovimientoNoEncontrado) {
+                // Borrado desde otro dispositivo: deja de contar en el efectivo, el resumen y el gráfico
+                _estado.update {
+                    it.copy(
+                        carga = it.carga.conMovimientos { lista -> lista.filterNot { m -> m.id == edicion.id } },
+                        edicion = null,
+                        retirado = edicion.id
                     )
                 }
             } catch (e: ErrorRemoto) {

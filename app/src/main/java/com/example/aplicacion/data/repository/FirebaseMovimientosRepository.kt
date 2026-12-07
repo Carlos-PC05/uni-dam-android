@@ -8,7 +8,10 @@ import com.google.firebase.firestore.Source
 import java.time.LocalDate
 import kotlinx.coroutines.tasks.await
 
-internal const val MOVIMIENTO_NO_EXISTE = "El movimiento ya no existe. Vuelve a la lista para ver los cambios."
+internal const val MOVIMIENTO_NO_EXISTE = "El movimiento ya no existe. Puede que se haya eliminado desde otro dispositivo."
+
+// Se distingue del resto de errores para retirar el movimiento de la lista cargada
+class MovimientoNoEncontrado : ErrorRemoto(MOVIMIENTO_NO_EXISTE)
 
 class FirebaseMovimientosRepository(private val firestore: FirebaseFirestore) : MovimientosRepository {
     override suspend fun cargar(uid: String): List<Movimiento> = llamadaRemota {
@@ -36,13 +39,18 @@ class FirebaseMovimientosRepository(private val firestore: FirebaseFirestore) : 
             if (existe) transaccion.set(referencia, datos(movimiento))
             existe
         }.await()
-        if (!existia) throw ErrorRemoto(MOVIMIENTO_NO_EXISTE)
+        if (!existia) throw MovimientoNoEncontrado()
         movimiento
     }
 
+    // Sin conexión un delete() se encola y puede aplicarse después de mostrar el error;
+    // una transacción falla en vez de quedarse pendiente
     override suspend fun eliminar(uid: String, id: String) = llamadaRemota {
-        coleccion(uid).document(id).delete().await()
-        Unit
+        val referencia = coleccion(uid).document(id)
+        firestore.runTransaction { transaccion ->
+            transaccion.delete(referencia)
+            Unit
+        }.await()
     }
 
     private fun coleccion(uid: String) = firestore.collection("usuarios").document(uid).collection("movimientos")

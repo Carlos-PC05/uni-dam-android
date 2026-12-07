@@ -2,6 +2,7 @@ package com.example.aplicacion.ui.movimientos
 
 import androidx.lifecycle.SavedStateHandle
 import com.example.aplicacion.data.repository.ErrorRemoto
+import com.example.aplicacion.data.repository.MovimientoNoEncontrado
 import com.example.aplicacion.data.repository.MovimientosRepository
 import com.example.aplicacion.domain.efectivo.CategoriaMovimiento
 import com.example.aplicacion.domain.efectivo.Movimiento
@@ -45,7 +46,7 @@ class MovimientosViewModelTest {
             actualizaciones += movimiento
             pausa?.await()
             if (fallarRemoto) throw ErrorRemoto("Sin conexión")
-            if (movimiento.id !in almacenados) throw ErrorRemoto("No existe")
+            if (movimiento.id !in almacenados) throw MovimientoNoEncontrado()
             almacenados[movimiento.id] = movimiento
             return movimiento
         }
@@ -252,6 +253,22 @@ class MovimientosViewModelTest {
         fallarRemoto = false
         viewModel.guardarEdicion("ana", saldo)
         assertEquals(cena.copy(centimos = 4_550, categoria = CategoriaMovimiento.OCIO), listado().first())
+    }
+
+    @Test
+    fun editarUnMovimientoBorradoEnOtroDispositivoLoRetiraDeLaLista() = runTest {
+        cargarConMovimientos()
+        viewModel.empezarEdicion(cena)
+        viewModel.cambiarImporteEdicion("40")
+        almacenados.remove(cena.id) // Otro dispositivo lo borra
+        viewModel.guardarEdicion("ana", saldo)
+
+        assertEquals(listOf(nomina), listado())
+        assertNull(viewModel.estado.value.edicion)
+        assertNull(viewModel.estado.value.actualizado)
+        assertEquals(cena.id, viewModel.estado.value.retirado)
+        // El gasto deja de contar en Inicio
+        assertEquals(0L.toBigInteger(), resumirEfectivo(saldo, listado(), YearMonth.from(hoy)).gastos)
     }
 
     @Test
