@@ -38,7 +38,18 @@ class FirebaseMovimientosRepository(private val firestore: FirebaseFirestore) : 
         id = documento.id,
         centimos = checkNotNull(documento.getLong("centimos")),
         fecha = LocalDate.ofEpochDay(checkNotNull(documento.getLong("dia"))),
-        categoria = CategoriaMovimiento.valueOf(checkNotNull(documento.getString("categoria"))),
+        categoria = leerCategoria(checkNotNull(documento.getString("categoria"))),
         nota = documento.getString("nota")
     )
+}
+
+internal fun leerCategoria(valor: String): CategoriaMovimiento = when (valor) {
+    "INCOME" -> CategoriaMovimiento.INGRESO
+    "LEISURE" -> CategoriaMovimiento.OCIO
+    "HOUSING" -> CategoriaMovimiento.VIVIENDA
+    "FOOD" -> CategoriaMovimiento.COMIDA
+    "TRANSPORT" -> CategoriaMovimiento.TRANSPORTE
+    "HEALTH" -> CategoriaMovimiento.SALUD
+    "OTHER" -> CategoriaMovimiento.OTROS
+    else -> CategoriaMovimiento.valueOf(valor)
 }
