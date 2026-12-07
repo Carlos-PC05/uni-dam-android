@@ -1,10 +1,14 @@
-rules_version = '2';
+﻿rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function esPropietario(uid) {
       return request.auth != null && request.auth.uid == uid;
+    }
+
+    function esUuid(id) {
+      return id.matches('[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
     }
 
     // PERFIL VÁLIDO
@@ -34,13 +38,39 @@ service cloud.firestore {
     function movimientoValido(uid, id) {
       let datos = request.resource.data;
       let saldo = /databases/$(database)/documents/usuarios/$(uid)/efectivo/saldoInicial;
-      return id.matches('[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
+      return esUuid(id)
         && datos.keys().hasOnly(['centimos', 'dia', 'categoria', 'nota'])
         && datos.centimos is int && datos.centimos > 0
         && datos.categoria in ['INGRESO', 'OCIO', 'VIVIENDA', 'COMIDA', 'TRANSPORTE', 'SALUD', 'OTROS']
         && (!('nota' in datos) || (datos.nota is string && datos.nota.size() <= 500))
         && hastaHoy(datos.dia)
         && exists(saldo) && datos.dia >= get(saldo).data.dia;
+    }
+
+    function inversionValida(id) {
+      let datos = request.resource.data;
+      return esUuid(id)
+        && datos.keys().hasOnly(['nombre', 'tipo', 'fechaCompraDia', 'importeCompraCentimos', 'ticker', 'descontarEfectivo'])
+        && datos.nombre is string
+        && datos.nombre.trim().size() > 0
+        && datos.nombre.size() <= 80
+        && datos.tipo in ['ACCIONES', 'FONDOS', 'ORO', 'INMUEBLES', 'OTROS']
+        && hastaHoy(datos.fechaCompraDia)
+        && datos.importeCompraCentimos is int && datos.importeCompraCentimos > 0
+        && datos.descontarEfectivo == false
+        && (!('ticker' in datos) || (datos.tipo == 'ACCIONES' && datos.ticker is string && datos.ticker.trim().size() > 0 && datos.ticker.size() <= 15));
+    }
+
+    function valoracionValida(uid, inversionId, valoracionId) {
+      let datos = request.resource.data;
+      let refInversion = /databases/$(database)/documents/usuarios/$(uid)/inversiones/$(inversionId);
+      let inv = existsAfter(refInversion) ? getAfter(refInversion).data : get(refInversion).data;
+      return esUuid(valoracionId)
+        && datos.keys().hasOnly(['dia', 'centimos'])
+        && datos.centimos is int && datos.centimos >= 0
+        && hastaHoy(datos.dia)
+        && (exists(refInversion) || existsAfter(refInversion))
+        && datos.dia >= inv.fechaCompraDia;
     }
 
     // PERFIL PRIVADO
@@ -59,6 +89,16 @@ service cloud.firestore {
     match /usuarios/{uid}/movimientos/{id} {
       allow read: if esPropietario(uid);
       allow create: if esPropietario(uid) && movimientoValido(uid, id);
+    }
+
+    match /usuarios/{uid}/inversiones/{inversionId} {
+      allow read: if esPropietario(uid);
+      allow create: if esPropietario(uid) && inversionValida(inversionId);
+
+      match /valoraciones/{valoracionId} {
+        allow read: if esPropietario(uid);
+        allow create: if esPropietario(uid) && valoracionValida(uid, inversionId, valoracionId);
+      }
     }
   }
 }

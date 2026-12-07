@@ -1,11 +1,13 @@
-package com.example.aplicacion.di
+﻿package com.example.aplicacion.di
 
 import com.example.aplicacion.data.repository.AuthRepository
 import com.example.aplicacion.data.repository.FirebaseAuthRepository
+import com.example.aplicacion.data.repository.FirebaseInversionesRepository
 import com.example.aplicacion.data.repository.FirebaseMovimientosRepository
 import com.example.aplicacion.data.repository.FirebaseSaldoRepository
 import com.example.aplicacion.data.repository.MovimientosRepository
 import com.example.aplicacion.data.repository.SaldoRepository
+import com.example.aplicacion.domain.inversiones.InversionesRepository
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import dagger.Module
@@ -47,5 +49,11 @@ object FirebaseModule {
     @Singleton
     fun proveerMovimientosRepository(firestore: FirebaseFirestore): MovimientosRepository {
         return FirebaseMovimientosRepository(firestore)
+    }
+
+    @Provides
+    @Singleton
+    fun proveerInversionesRepository(firestore: FirebaseFirestore): InversionesRepository {
+        return FirebaseInversionesRepository(firestore)
     }
 }

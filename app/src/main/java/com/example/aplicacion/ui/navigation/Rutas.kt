@@ -1,4 +1,4 @@
-package com.example.aplicacion.ui.navigation
+﻿package com.example.aplicacion.ui.navigation
 
 import com.example.aplicacion.R
 
@@ -10,6 +10,8 @@ object Rutas {
     const val ID_MOVIMIENTO = "idMovimiento"
     const val DETALLE_MOVIMIENTO = "$MOVIMIENTOS/{$ID_MOVIMIENTO}"
     const val INVERSIONES = "inversiones"
+    const val ID_INVERSION = "idInversion"
+    const val DETALLE_INVERSION = "$INVERSIONES/{$ID_INVERSION}"
     const val AJUSTES = "ajustes"
 }
 
