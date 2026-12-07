@@ -2,13 +2,16 @@ package com.example.aplicacion.ui.inicio
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.aplicacion.data.repository.EfectivoRepository
 import com.example.aplicacion.data.repository.ErrorRemoto
 import com.example.aplicacion.data.repository.SaldoRepository
 import com.example.aplicacion.domain.efectivo.parsearCentimos
+import com.example.aplicacion.domain.efectivo.textoImporte
 import com.example.aplicacion.domain.efectivo.validarImporte
 import com.example.aplicacion.domain.efectivo.SaldoInicial
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
+import java.util.UUID
 import javax.inject.Inject
 import kotlin.math.abs
 import kotlinx.coroutines.Job
@@ -17,6 +20,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+enum class OperacionEfectivo { CORREGIR_SALDO, AJUSTAR_EFECTIVO }
+
+// Formulario con importe y signo para corregir el saldo inicial o ajustar el efectivo
+data class FormularioEfectivo(
+    val operacion: OperacionEfectivo,
+    val importe: String = "",
+    val negativo: Boolean = false,
+    val errorImporte: String? = null,
+    val guardando: Boolean = false,
+    val errorGuardado: String? = null
+)
 
 sealed interface InicioUiState {
     data object Cargando : InicioUiState
@@ -28,17 +43,25 @@ sealed interface InicioUiState {
         val guardando: Boolean = false,
         val errorGuardado: String? = null
     ) : InicioUiState
-    data class Cargado(val saldo: SaldoInicial) : InicioUiState
+    data class Cargado(
+        val saldo: SaldoInicial,
+        // Suma de ajustes en céntimos: cuenta en el efectivo, no en el flujo
+        val ajustes: Long = 0,
+        val formulario: FormularioEfectivo? = null,
+        val confirmada: OperacionEfectivo? = null
+    ) : InicioUiState
 }
 
 @HiltViewModel
 class InicioViewModel internal constructor(
     private val repositorio: SaldoRepository,
+    private val efectivo: EfectivoRepository,
     private val hoy: () -> LocalDate
 ) : ViewModel() {
 
     @Inject
-    constructor(repositorio: SaldoRepository) : this(repositorio, { LocalDate.now() })
+    constructor(repositorio: SaldoRepository, efectivo: EfectivoRepository) :
+        this(repositorio, efectivo, { LocalDate.now() })
 
     private val _estado = MutableStateFlow<InicioUiState>(InicioUiState.Cargando)
     val estado: StateFlow<InicioUiState> = _estado.asStateFlow()
@@ -46,6 +69,9 @@ class InicioViewModel internal constructor(
     private var uidActual: String? = null
     private var trabajoCarga: Job? = null
     private var trabajoGuardado: Job? = null
+
+    // Se conserva entre reintentos del mismo ajuste para no aplicarlo dos veces
+    private var idAjuste = UUID.randomUUID().toString()
 
     /** Carga el saldo solo si aún no se ha iniciado para [uid], evitando recargas al rotar o cambiar de pestaña. */
     fun cargarSiHaceFalta(uid: String) {
@@ -71,11 +97,12 @@ class InicioViewModel internal constructor(
         trabajoCarga = viewModelScope.launch {
             try {
                 val saldo = repositorio.cargar(uid)
+                val ajustes = if (saldo == null) 0 else efectivo.cargarAjustes(uid)
                 if (uid != uidActual) return@launch
                 _estado.value = if (saldo == null) {
                     InicioUiState.Formulario()
                 } else {
-                    InicioUiState.Cargado(saldo)
+                    InicioUiState.Cargado(saldo, ajustes)
                 }
             } catch (e: ErrorRemoto) {
                 if (uid != uidActual) return@launch
@@ -85,27 +112,34 @@ class InicioViewModel internal constructor(
     }
 
     fun cambiarImporte(valor: String) {
+        val tieneSignoNegativo = valor.startsWith("-") && !valor.startsWith("--")
+        val importe = if (tieneSignoNegativo) valor.removePrefix("-") else valor
         _estado.update { actual ->
-            if (actual !is InicioUiState.Formulario || actual.guardando) {
-                return@update actual
+            when {
+                actual is InicioUiState.Formulario && !actual.guardando -> actual.copy(
+                    importe = importe,
+                    negativo = tieneSignoNegativo || actual.negativo,
+                    errorImporte = null,
+                    errorGuardado = null
+                )
+                actual is InicioUiState.Cargado -> actual.conFormulario {
+                    copy(importe = importe, negativo = tieneSignoNegativo || negativo, errorImporte = null, errorGuardado = null)
+                }
+                else -> actual
             }
-            val tieneSignoNegativo = valor.startsWith("-") && !valor.startsWith("--")
-            val importeNormalizado = if (tieneSignoNegativo) valor.removePrefix("-") else valor
-            actual.copy(
-                importe = importeNormalizado,
-                negativo = if (tieneSignoNegativo) true else actual.negativo,
-                errorImporte = null,
-                errorGuardado = null
-            )
         }
     }
 
     fun cambiarSigno(negativo: Boolean) {
         _estado.update { actual ->
-            if (actual !is InicioUiState.Formulario || actual.guardando) {
-                return@update actual
+            when {
+                actual is InicioUiState.Formulario && !actual.guardando ->
+                    actual.copy(negativo = negativo, errorImporte = null, errorGuardado = null)
+                actual is InicioUiState.Cargado -> actual.conFormulario {
+                    copy(negativo = negativo, errorImporte = null, errorGuardado = null)
+                }
+                else -> actual
             }
-            actual.copy(negativo = negativo, errorImporte = null, errorGuardado = null)
         }
     }
 
@@ -122,11 +156,7 @@ class InicioViewModel internal constructor(
             return
         }
 
-        val centimosConSigno = when {
-            centimos == 0L -> 0L
-            formulario.negativo -> -abs(centimos)
-            else -> abs(centimos)
-        }
+        val centimosConSigno = conSigno(centimos, formulario.negativo)
 
         _estado.value = formulario.copy(guardando = true, errorGuardado = null)
         trabajoGuardado = viewModelScope.launch {
@@ -146,4 +176,94 @@ class InicioViewModel internal constructor(
             }
         }
     }
+
+    // CORREGIR SALDO INICIAL Y AJUSTAR EFECTIVO
+
+    /** Abre la corrección con el importe actual, o el ajuste vacío para indicar el efectivo real. */
+    fun abrir(operacion: OperacionEfectivo) {
+        val actual = _estado.value as? InicioUiState.Cargado ?: return
+        if (actual.formulario?.guardando == true) return
+        val formulario = when (operacion) {
+            OperacionEfectivo.CORREGIR_SALDO -> FormularioEfectivo(
+                operacion = operacion,
+                importe = textoImporte(abs(actual.saldo.centimos)),
+                negativo = actual.saldo.centimos < 0
+            )
+            OperacionEfectivo.AJUSTAR_EFECTIVO -> FormularioEfectivo(operacion)
+        }
+        idAjuste = UUID.randomUUID().toString()
+        _estado.value = actual.copy(formulario = formulario, confirmada = null)
+    }
+
+    fun cancelar() {
+        val actual = _estado.value as? InicioUiState.Cargado ?: return
+        if (actual.formulario?.guardando == true) return
+        _estado.value = actual.copy(formulario = null)
+    }
+
+    fun guardarOperacion(uid: String) {
+        val actual = _estado.value as? InicioUiState.Cargado ?: return
+        val formulario = actual.formulario ?: return
+        if (formulario.guardando || uid != uidActual) return
+
+        val errorImporte = validarImporte(formulario.importe)
+        val centimos = parsearCentimos(formulario.importe)
+        if (errorImporte != null || centimos == null) {
+            _estado.value = actual.copy(formulario = formulario.copy(errorImporte = errorImporte))
+            return
+        }
+        val centimosConSigno = conSigno(centimos, formulario.negativo)
+        val intento = idAjuste
+
+        _estado.value = actual.copy(formulario = formulario.copy(guardando = true, errorGuardado = null))
+        trabajoGuardado = viewModelScope.launch {
+            try {
+                when (formulario.operacion) {
+                    OperacionEfectivo.CORREGIR_SALDO -> {
+                        val corregido = repositorio.corregir(uid, centimosConSigno)
+                        if (uid != uidActual) return@launch
+                        _estado.update { (it as? InicioUiState.Cargado)?.copy(saldo = corregido).confirmar(formulario.operacion) ?: it }
+                    }
+                    OperacionEfectivo.AJUSTAR_EFECTIVO -> {
+                        val ajustes = efectivo.ajustar(uid, centimosConSigno, intento)
+                        if (uid != uidActual) return@launch
+                        idAjuste = UUID.randomUUID().toString()
+                        _estado.update { (it as? InicioUiState.Cargado)?.copy(ajustes = ajustes).confirmar(formulario.operacion) ?: it }
+                    }
+                }
+            } catch (e: ErrorRemoto) {
+                if (uid != uidActual) return@launch
+                // Se conserva lo escrito y el mismo id: reintentar no duplica el ajuste
+                _estado.update { estado ->
+                    (estado as? InicioUiState.Cargado)?.conFormulario(permitirGuardando = true) {
+                        copy(guardando = false, errorGuardado = e.mensaje)
+                    } ?: estado
+                }
+            }
+        }
+    }
+
+    private fun InicioUiState.Cargado.conFormulario(
+        permitirGuardando: Boolean = false,
+        cambio: FormularioEfectivo.() -> FormularioEfectivo
+    ): InicioUiState.Cargado {
+        val formulario = formulario ?: return this
+        if (formulario.guardando && !permitirGuardando) return this
+        val cambiado = formulario.cambio()
+        // Otro importe u otro signo es otro ajuste: deja de ser un reintento del anterior
+        if (cambiado.importe != formulario.importe || cambiado.negativo != formulario.negativo) {
+            idAjuste = UUID.randomUUID().toString()
+        }
+        return copy(formulario = cambiado)
+    }
+
+    private fun InicioUiState.Cargado?.confirmar(operacion: OperacionEfectivo): InicioUiState.Cargado? {
+        return this?.copy(formulario = null, confirmada = operacion)
+    }
+}
+
+private fun conSigno(centimos: Long, negativo: Boolean): Long = when {
+    centimos == 0L -> 0L
+    negativo -> -abs(centimos)
+    else -> abs(centimos)
 }

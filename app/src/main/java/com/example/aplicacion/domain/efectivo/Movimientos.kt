@@ -10,6 +10,17 @@ fun fechaMovimientoValida(fecha: LocalDate, saldo: SaldoInicial, hoy: LocalDate)
     return fecha in saldo.fecha..hoy
 }
 
+/** Movimientos del mes y, si se indica, de la categoría; los más recientes primero. */
+fun filtrarMovimientos(
+    movimientos: List<Movimiento>,
+    mes: YearMonth,
+    categoria: CategoriaMovimiento?
+): List<Movimiento> {
+    return movimientos
+        .filter { YearMonth.from(it.fecha) == mes && (categoria == null || it.categoria == categoria) }
+        .sortedByDescending { it.fecha }
+}
+
 data class ResumenEfectivo(
     val efectivo: BigInteger,
     val ingresos: BigInteger,
@@ -18,8 +29,14 @@ data class ResumenEfectivo(
     val flujo: BigInteger get() = ingresos - gastos
 }
 
-fun resumirEfectivo(saldo: SaldoInicial, movimientos: List<Movimiento>, mes: YearMonth): ResumenEfectivo {
-    var efectivo = saldo.centimos.toBigInteger()
+/** [ajustes] solo cambia el efectivo: ingresos, gastos y flujo dependen únicamente de los movimientos. */
+fun resumirEfectivo(
+    saldo: SaldoInicial,
+    movimientos: List<Movimiento>,
+    mes: YearMonth,
+    ajustes: Long = 0
+): ResumenEfectivo {
+    var efectivo = saldo.centimos.toBigInteger() + ajustes.toBigInteger()
     var ingresos = BigInteger.ZERO
     var gastos = BigInteger.ZERO
     for (movimiento in movimientos) {

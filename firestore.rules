@@ -73,6 +73,41 @@ service cloud.firestore {
         && datos.dia >= inv.fechaCompraDia;
     }
 
+    // VERSIÓN DEL EFECTIVO
+    // Toda escritura que cambia el efectivo debe subir la versión en +1 en la misma operación.
+    // Así un ajuste calculado con datos viejos no puede guardarse sin que la app lo detecte.
+    function rutaEstado(uid) {
+      return /databases/$(database)/documents/usuarios/$(uid)/efectivo/estado;
+    }
+
+    function versionAntes(uid) {
+      return exists(rutaEstado(uid)) ? get(rutaEstado(uid)).data.version : 0;
+    }
+
+    function subeVersion(uid) {
+      return existsAfter(rutaEstado(uid))
+        && getAfter(rutaEstado(uid)).data.version == versionAntes(uid) + 1;
+    }
+
+    function estadoValido() {
+      let datos = request.resource.data;
+      let antes = resource == null ? 0 : resource.data.version;
+      return datos.keys().hasOnly(['version', 'ajustes', 'ultimoAjuste'])
+        && datos.keys().hasAll(['version', 'ajustes'])
+        && datos.version is int && datos.version == antes + 1
+        && datos.ajustes is int
+        && (!('ultimoAjuste' in datos)
+          || datos.ultimoAjuste.matches('[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'));
+    }
+
+    // Corregir el saldo inicial: solo cambia el importe, nunca la fecha
+    function correccionSaldoValida() {
+      let datos = request.resource.data;
+      return datos.keys().hasOnly(['centimos', 'dia'])
+        && datos.centimos is int
+        && datos.dia == resource.data.dia;
+    }
+
     // PERFIL PRIVADO
     match /usuarios/{uid} {
       allow read: if esPropietario(uid);
@@ -80,15 +115,24 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // SALDO INICIAL: UNO POR USUARIO Y SIN SOBRESCRIBIR
+    // SALDO INICIAL: UNO POR USUARIO; SE PUEDE CORREGIR EL IMPORTE, NO LA FECHA
     match /usuarios/{uid}/efectivo/saldoInicial {
       allow get: if esPropietario(uid);
       allow create: if esPropietario(uid) && saldoValido();
+      allow update: if esPropietario(uid) && correccionSaldoValida() && subeVersion(uid);
+    }
+
+    // VERSIÓN Y SUMA DE AJUSTES; NO SE BORRA
+    match /usuarios/{uid}/efectivo/estado {
+      allow get: if esPropietario(uid);
+      allow create, update: if esPropietario(uid) && estadoValido();
     }
 
     match /usuarios/{uid}/movimientos/{id} {
       allow read: if esPropietario(uid);
-      allow create: if esPropietario(uid) && movimientoValido(uid, id);
+      // Editar exige las mismas validaciones que crear sobre el documento resultante
+      allow create, update: if esPropietario(uid) && movimientoValido(uid, id) && subeVersion(uid);
+      allow delete: if esPropietario(uid) && subeVersion(uid);
     }
 
     match /usuarios/{uid}/inversiones/{inversionId} {

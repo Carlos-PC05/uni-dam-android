@@ -220,11 +220,12 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                         val id = entrada.arguments?.getString(Rutas.ID_MOVIMIENTO).orEmpty()
                         ConDatosEfectivo(inicio, usuario) { saldo, movimientos, inicioVm, movimientosVm ->
                             DetalleMovimientoScreen(
+                                usuario = usuario,
                                 inicio = saldo,
-                                carga = movimientos.carga,
+                                estado = movimientos,
+                                viewModel = movimientosVm,
                                 id = id,
                                 onReintentarSaldo = { inicioVm.reintentar(usuario.uid) },
-                                onReintentar = { movimientosVm.cargarSiHaceFalta(usuario.uid) },
                                 onVolver = { navController.popBackStack() }
                             )
                         }

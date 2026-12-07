@@ -43,7 +43,11 @@ import java.time.ZoneOffset
 fun FormularioMovimiento(
     estado: FormularioMovimiento,
     saldo: SaldoInicial,
-    viewModel: MovimientosViewModel,
+    onImporte: (String) -> Unit,
+    onFecha: (LocalDate) -> Unit,
+    onCategoria: (CategoriaMovimiento) -> Unit,
+    onNota: (String) -> Unit,
+    textoBoton: String,
     onGuardar: () -> Unit
 ) {
     var calendarioAbierto by rememberSaveable { mutableStateOf(false) }
@@ -55,7 +59,7 @@ fun FormularioMovimiento(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CampoTexto(
             valor = estado.importe,
-            onCambio = viewModel::cambiarImporte,
+            onCambio = onImporte,
             etiqueta = "Importe (€)",
             error = estado.errorImporte,
             habilitado = habilitado,
@@ -76,7 +80,7 @@ fun FormularioMovimiento(
                 saldo = saldo,
                 hoy = hoy,
                 onCerrar = { calendarioAbierto = false },
-                onElegir = viewModel::cambiarFecha
+                onElegir = onFecha
             )
         }
         Box {
@@ -91,7 +95,7 @@ fun FormularioMovimiento(
             DropdownMenu(expanded = categoriasAbiertas, onDismissRequest = { categoriasAbiertas = false }) {
                 for (categoria in CategoriaMovimiento.entries) {
                     DropdownMenuItem(text = { Text(categoria.nombre) }, onClick = {
-                        viewModel.cambiarCategoria(categoria)
+                        onCategoria(categoria)
                         categoriasAbiertas = false
                     })
                 }
@@ -100,7 +104,7 @@ fun FormularioMovimiento(
         estado.errorCategoria?.let { MensajeError(it) }
         OutlinedTextField(
             value = estado.nota,
-            onValueChange = viewModel::cambiarNota,
+            onValueChange = onNota,
             modifier = Modifier.fillMaxWidth(),
             enabled = habilitado,
             label = { Text("Nota (opcional)") },
@@ -111,7 +115,7 @@ fun FormularioMovimiento(
             maxLines = 3
         )
         estado.errorGuardado?.let { MensajeError(it) }
-        BotonPrincipal(texto = "Guardar movimiento", cargando = estado.guardando, onClick = onGuardar)
+        BotonPrincipal(texto = textoBoton, cargando = estado.guardando, onClick = onGuardar)
     }
 }
 

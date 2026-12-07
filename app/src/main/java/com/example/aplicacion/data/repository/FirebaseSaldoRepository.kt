@@ -10,6 +10,7 @@ import kotlinx.coroutines.tasks.await
 
 private const val CAMPO_CENTIMOS = "centimos"
 private const val CAMPO_DIA = "dia"
+internal const val SIN_SALDO_INICIAL = "Todavía no hay saldo inicial. Regístralo en Inicio."
 
 class FirebaseSaldoRepository(
     private val firestore: FirebaseFirestore
@@ -40,6 +41,24 @@ class FirebaseSaldoRepository(
                 }
                 confirmado
             }.await()
+        }
+    }
+
+    override suspend fun corregir(uid: String, centimos: Long): SaldoInicial {
+        val referencia = referencia(uid)
+        val estado = referenciaEstado(firestore, uid)
+        return llamadaRemota {
+            val corregido = firestore.runTransaction { transaccion ->
+                val actual = leer(transaccion.get(referencia))
+                val version = leerEstado(transaccion.get(estado))
+                // Repetir la misma corrección no vuelve a escribir
+                if (actual != null && actual.centimos != centimos) {
+                    transaccion.update(referencia, CAMPO_CENTIMOS, centimos)
+                    transaccion.subirVersion(estado, version)
+                }
+                actual?.copy(centimos = centimos)
+            }.await()
+            corregido ?: throw ErrorRemoto(SIN_SALDO_INICIAL)
         }
     }
 
