@@ -1,15 +1,22 @@
 package com.example.aplicacion.ui.inicio
 
+import com.example.aplicacion.data.repository.EFECTIVO_CAMBIANDO
 import com.example.aplicacion.data.repository.ErrorRemoto
+import com.example.aplicacion.domain.efectivo.CategoriaMovimiento
+import com.example.aplicacion.domain.efectivo.Movimiento
 import com.example.aplicacion.domain.efectivo.SaldoInicial
+import com.example.aplicacion.domain.efectivo.resumirEfectivo
 import com.example.aplicacion.ui.auth.MainDispatcherRule
 import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -234,5 +241,225 @@ class InicioViewModelTest {
         advanceUntilIdle()
 
         assertEquals(InicioUiState.Cargado(otro), viewModel.estado.value)
+    }
+
+    // CORREGIR SALDO INICIAL Y AJUSTAR EFECTIVO
+
+    private val fechaSaldo = hoy.minusDays(10)
+
+    private fun cargarConSaldo(centimos: Long) {
+        repositorio.guardados["ana"] = SaldoInicial(centimos, fechaSaldo)
+        // Sin movimientos: el efectivo calculado sin ajustes es el saldo inicial
+        efectivo.calculadoSinAjustes = centimos
+        viewModel.cargarSiHaceFalta("ana")
+    }
+
+    private fun guardarAjuste(texto: String, negativo: Boolean = false) {
+        viewModel.abrir(OperacionEfectivo.AJUSTAR_EFECTIVO)
+        viewModel.cambiarSigno(negativo)
+        viewModel.cambiarImporte(texto)
+        viewModel.guardarOperacion("ana")
+    }
+
+    private fun cargado() = viewModel.estado.value as InicioUiState.Cargado
+
+    private fun formulario() = checkNotNull(cargado().formulario)
+
+    @Test
+    fun alCargarMuestraLosAjustesGuardados() = runTest {
+        efectivo.ajustes = -5000
+        cargarConSaldo(90000)
+        advanceUntilIdle()
+
+        assertEquals(InicioUiState.Cargado(SaldoInicial(90000, fechaSaldo), ajustes = -5000), viewModel.estado.value)
+    }
+
+    @Test
+    fun corregirElSaldoMantieneSuFechaYSubeElEfectivo() = runTest {
+        cargarConSaldo(100000)
+        advanceUntilIdle()
+
+        viewModel.abrir(OperacionEfectivo.CORREGIR_SALDO)
+        assertEquals("1000,00", formulario().importe)
+        assertFalse(formulario().negativo)
+
+        viewModel.cambiarImporte("1100")
+        viewModel.guardarOperacion("ana")
+        advanceUntilIdle()
+
+        val corregido = SaldoInicial(110000, fechaSaldo)
+        assertEquals(
+            InicioUiState.Cargado(corregido, confirmada = OperacionEfectivo.CORREGIR_SALDO),
+            viewModel.estado.value
+        )
+        assertEquals(corregido, repositorio.guardados["ana"])
+        // 1.000 € → 1.100 €: el efectivo sube 100 €
+        assertEquals(110000L.toBigInteger(), resumirEfectivo(corregido, emptyList(), YearMonth.from(hoy)).efectivo)
+    }
+
+    @Test
+    fun corregirUnSaldoNegativoAbreConElSignoNegativo() = runTest {
+        cargarConSaldo(-3050)
+        advanceUntilIdle()
+
+        viewModel.abrir(OperacionEfectivo.CORREGIR_SALDO)
+
+        assertEquals("30,50", formulario().importe)
+        assertTrue(formulario().negativo)
+    }
+
+    @Test
+    fun ajustarGuardaLaDiferenciaSinCambiarElFlujo() = runTest {
+        cargarConSaldo(90000)
+        advanceUntilIdle()
+
+        // 900 € calculados y 850 € reales: se guarda −50 €
+        guardarAjuste("850")
+        advanceUntilIdle()
+
+        val estado = cargado()
+        assertEquals(-5000L, estado.ajustes)
+        assertNull(estado.formulario)
+        assertEquals(OperacionEfectivo.AJUSTAR_EFECTIVO, estado.confirmada)
+
+        // Un gasto posterior de 20 € deja 830 €, y el flujo es el mismo que sin ajuste
+        val gasto = listOf(Movimiento("taxi", 2000, hoy, CategoriaMovimiento.TRANSPORTE))
+        val mes = YearMonth.from(hoy)
+        val conAjuste = resumirEfectivo(estado.saldo, gasto, mes, estado.ajustes)
+        val sinAjuste = resumirEfectivo(estado.saldo, gasto, mes)
+        assertEquals(83000L.toBigInteger(), conAjuste.efectivo)
+        assertEquals(sinAjuste.flujo, conAjuste.flujo)
+    }
+
+    @Test
+    fun ajustarAdmiteCeroYNegativos() = runTest {
+        cargarConSaldo(1000)
+        advanceUntilIdle()
+
+        guardarAjuste("30", negativo = true)
+        advanceUntilIdle()
+        assertEquals(-3000L, efectivo.calculadoSinAjustes + cargado().ajustes)
+
+        guardarAjuste("0")
+        advanceUntilIdle()
+        assertEquals(0L, efectivo.calculadoSinAjustes + cargado().ajustes)
+    }
+
+    @Test
+    fun importeNoValidoNoLlamaAlServidor() = runTest {
+        cargarConSaldo(90000)
+        advanceUntilIdle()
+
+        guardarAjuste("10,999")
+
+        assertNotNull(formulario().errorImporte)
+        assertTrue(efectivo.intentos.isEmpty())
+    }
+
+    @Test
+    fun pulsarDosVecesSoloAjustaUnaVez() = runTest {
+        cargarConSaldo(90000)
+        advanceUntilIdle()
+        val servidor = CompletableDeferred<Unit>()
+        efectivo.esperaServidor = servidor
+
+        guardarAjuste("850")
+        viewModel.guardarOperacion("ana")
+        // Mientras guarda no se puede cancelar ni cambiar lo escrito
+        viewModel.cancelar()
+        viewModel.cambiarImporte("700")
+
+        assertTrue(formulario().guardando)
+        assertEquals("850", formulario().importe)
+        assertEquals(1, efectivo.intentos.size)
+
+        servidor.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(-5000L, cargado().ajustes)
+    }
+
+    @Test
+    fun falloRemotoConservaElFormularioYElReintentoNoDuplica() = runTest {
+        cargarConSaldo(90000)
+        advanceUntilIdle()
+        // El servidor guarda el ajuste, pero la respuesta se pierde
+        efectivo.perderRespuesta = true
+
+        guardarAjuste("850")
+        advanceUntilIdle()
+
+        assertEquals("Sin conexión", formulario().errorGuardado)
+        assertEquals("850", formulario().importe)
+        assertFalse(formulario().guardando)
+
+        efectivo.perderRespuesta = false
+        viewModel.guardarOperacion("ana")
+        advanceUntilIdle()
+
+        // Mismo id en los dos intentos: el ajuste se aplica una sola vez
+        assertEquals(2, efectivo.intentos.size)
+        assertEquals(efectivo.intentos[0], efectivo.intentos[1])
+        assertEquals(-5000L, cargado().ajustes)
+    }
+
+    @Test
+    fun cambiarElImporteTrasUnFalloEsOtroAjuste() = runTest {
+        cargarConSaldo(90000)
+        advanceUntilIdle()
+        efectivo.errorAjuste = ErrorRemoto("Sin conexión")
+
+        guardarAjuste("850")
+        advanceUntilIdle()
+        viewModel.cambiarImporte("800")
+        efectivo.errorAjuste = null
+        viewModel.guardarOperacion("ana")
+        advanceUntilIdle()
+
+        assertNotEquals(efectivo.intentos[0], efectivo.intentos[1])
+        assertEquals(-10000L, cargado().ajustes)
+    }
+
+    @Test
+    fun conflictoConOtroDispositivoMuestraElAviso() = runTest {
+        cargarConSaldo(90000)
+        advanceUntilIdle()
+        efectivo.errorAjuste = ErrorRemoto(EFECTIVO_CAMBIANDO)
+
+        guardarAjuste("850")
+        advanceUntilIdle()
+
+        assertEquals(EFECTIVO_CAMBIANDO, formulario().errorGuardado)
+        assertEquals(0L, cargado().ajustes)
+    }
+
+    @Test
+    fun falloAlCorregirConservaElFormularioYElSaldo() = runTest {
+        cargarConSaldo(100000)
+        advanceUntilIdle()
+        repositorio.errorGuardado = ErrorRemoto("No hay conexión.")
+
+        viewModel.abrir(OperacionEfectivo.CORREGIR_SALDO)
+        viewModel.cambiarImporte("1100")
+        viewModel.guardarOperacion("ana")
+        advanceUntilIdle()
+
+        assertEquals("No hay conexión.", formulario().errorGuardado)
+        assertEquals("1100", formulario().importe)
+        assertEquals(100000L, cargado().saldo.centimos)
+    }
+
+    @Test
+    fun cancelarCierraElFormularioSinGuardar() = runTest {
+        cargarConSaldo(90000)
+        advanceUntilIdle()
+
+        viewModel.abrir(OperacionEfectivo.AJUSTAR_EFECTIVO)
+        viewModel.cambiarImporte("850")
+        viewModel.cancelar()
+
+        assertNull(cargado().formulario)
+        assertTrue(efectivo.intentos.isEmpty())
+        assertEquals(0, repositorio.llamadasCorreccion)
     }
 }
