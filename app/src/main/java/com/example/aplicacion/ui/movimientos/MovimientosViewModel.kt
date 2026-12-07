@@ -121,6 +121,14 @@ class MovimientosViewModel internal constructor(
     private var trabajoEliminacion: Job? = null
     private var idBorrador = UUID.randomUUID().toString()
 
+    /** Sustituye la lista por la confirmada en el servidor (por ejemplo, al ajustar el efectivo en Inicio). */
+    fun sustituirMovimientos(uid: String, movimientos: List<Movimiento>) {
+        if (uid != uidActual) return
+        // Una carga en curso podría traer una lista anterior y pisar esta
+        trabajoCarga?.cancel()
+        actualizarCarga(CargaMovimientos.Cargada(movimientos))
+    }
+
     fun cargarSiHaceFalta(uid: String) {
         if (uid == uidActual && _estado.value.carga !is CargaMovimientos.Error) return
         if (uid != uidActual) {

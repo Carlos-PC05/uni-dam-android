@@ -150,15 +150,21 @@ Los ajustes no tienen historial visible. Se guardan como un único total en
 `usuarios/{uid}/efectivo/estado`, junto a una `version` que sube en cada cambio
 del efectivo (saldo, movimientos o ajustes). Un ajuste solo se guarda si la
 versión no ha cambiado desde que se calculó; si otro dispositivo cambia el
-efectivo a la vez, se recalcula y, tras tres intentos, se muestra un aviso. Cada
-ajuste lleva un identificador, así que repetirlo tras perder la respuesta no lo
-duplica. Las reglas de Firestore exigen subir la versión en cada escritura, por lo
-que una versión anterior de la aplicación ya no puede guardar movimientos.
+efectivo a la vez, se recalcula y, tras tres intentos, se muestra un aviso. Al
+confirmar, Inicio muestra el saldo, los movimientos y los ajustes con los que se
+calculó, así que el efectivo mostrado es el importe indicado aunque otro
+dispositivo haya cambiado los movimientos. Cada ajuste lleva un identificador y
+crea en la misma operación un comprobante en `usuarios/{uid}/ajustes/{id}`, que no
+se modifica ni se borra: repetirlo tras perder la respuesta no lo aplica dos veces,
+aunque otro dispositivo haya ajustado después. Las reglas de Firestore exigen subir
+la versión en cada escritura y crear el comprobante al cambiar la suma de ajustes,
+por lo que una versión anterior de la aplicación ya no puede guardar movimientos.
 
 Las pruebas unitarias cubren el cálculo de la diferencia, los ejemplos anteriores,
 el flujo sin cambios, la doble pulsación, el reintento sin duplicados y los
-errores remotos; las del emulador, la versión obligatoria, el rechazo de un
-ajuste calculado con una versión antigua y que solo el propietario puede corregir
+errores remotos, también con dos dispositivos; las del emulador, la versión
+obligatoria, el comprobante de cada ajuste, el rechazo de un ajuste calculado con
+una versión antigua o ya aplicado y que solo el propietario puede corregir
 su saldo y ajustar su efectivo.
 
 ## Integración continua

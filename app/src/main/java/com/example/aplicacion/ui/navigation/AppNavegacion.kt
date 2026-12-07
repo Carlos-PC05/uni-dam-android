@@ -194,7 +194,8 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                                 viewModel = inicioVm,
                                 movimientos = movimientos.carga,
                                 onIrAMovimientos = { irASeccion(navController, Rutas.MOVIMIENTOS) },
-                                onReintentarMovimientos = { movimientosVm.cargarSiHaceFalta(usuario.uid) }
+                                onReintentarMovimientos = { movimientosVm.cargarSiHaceFalta(usuario.uid) },
+                                onMovimientosConfirmados = { movimientosVm.sustituirMovimientos(usuario.uid, it) }
                             )
                         }
                     }
