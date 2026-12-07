@@ -21,7 +21,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +31,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -37,6 +41,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.aplicacion.R
 
 // CONTENEDOR DE LOGIN Y REGISTRO
 @Composable
@@ -57,7 +62,14 @@ fun PantallaAcceso(titulo: String, contenido: @Composable ColumnScope.() -> Unit
                     .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(titulo, style = MaterialTheme.typography.headlineMedium)
+                MarcaAplicacion(Modifier.align(Alignment.CenterHorizontally))
+                Text(
+                    text = titulo,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.headlineMedium
+                )
+                HorizontalDivider()
                 contenido()
             }
         }
@@ -103,15 +115,7 @@ fun CampoContrasena(
 ) {
     var visible by rememberSaveable { mutableStateOf(false) }
 
-    val transformacion: VisualTransformation
-    val textoBoton: String
-    if (visible) {
-        transformacion = VisualTransformation.None
-        textoBoton = "Ocultar"
-    } else {
-        transformacion = PasswordVisualTransformation()
-        textoBoton = "Mostrar"
-    }
+    val transformacion = if (visible) VisualTransformation.None else PasswordVisualTransformation()
 
     OutlinedTextField(
         value = valor,
@@ -127,8 +131,11 @@ fun CampoContrasena(
         enabled = habilitado,
         visualTransformation = transformacion,
         trailingIcon = {
-            TextButton(onClick = { visible = !visible }) {
-                Text(textoBoton)
+            IconButton(onClick = { visible = !visible }, enabled = habilitado) {
+                Icon(
+                    painter = painterResource(if (visible) R.drawable.ic_ojo_oculto else R.drawable.ic_ojo),
+                    contentDescription = if (visible) "Ocultar: $etiqueta" else "Mostrar: $etiqueta"
+                )
             }
         },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
@@ -159,6 +166,7 @@ fun BotonPrincipal(texto: String, cargando: Boolean, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         enabled = !cargando,
+        shape = MaterialTheme.shapes.small,
         modifier = Modifier.fillMaxWidth()
     ) {
         if (cargando) {

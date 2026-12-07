@@ -13,8 +13,10 @@ hiltCompose = "1.3.0"
 ksp = "2.3.10"
 navigation = "2.9.5"
 coroutines = "1.10.2"
+composeCharts = "1.0.0"
 
 [libraries]
+compose-charts = { group = "io.github.ehsannarmani", name = "compose-charts", version.ref = "composeCharts" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }

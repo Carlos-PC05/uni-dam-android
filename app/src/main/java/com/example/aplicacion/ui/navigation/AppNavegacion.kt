@@ -1,5 +1,6 @@
 package com.example.aplicacion.ui.navigation
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -23,11 +24,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
@@ -41,6 +47,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.aplicacion.model.Usuario
 import com.example.aplicacion.ui.ajustes.AjustesScreen
+import com.example.aplicacion.ui.auth.BienvenidaScreen
 import com.example.aplicacion.ui.auth.LoginScreen
 import com.example.aplicacion.ui.auth.RegistroScreen
 import com.example.aplicacion.ui.inicio.InicioScreen
@@ -54,6 +61,16 @@ import com.example.aplicacion.ui.movimientos.MovimientosViewModel
 @Composable
 fun AppNavegacion(sesionViewModel: SesionViewModel = hiltViewModel()) {
     val estado by sesionViewModel.estado.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val preferencias = remember(context) { context.getSharedPreferences("bienvenida", Context.MODE_PRIVATE) }
+    var destinoAcceso by rememberSaveable {
+        mutableStateOf(Rutas.LOGIN.takeIf { preferencias.getBoolean("vista", false) })
+    }
+
+    fun completarBienvenida(destino: String) {
+        preferencias.edit { putBoolean("vista", true) }
+        destinoAcceso = destino
+    }
 
     when (val actual = estado) {
         is EstadoSesion.Comprobando -> PantallaCarga()
@@ -62,18 +79,32 @@ fun AppNavegacion(sesionViewModel: SesionViewModel = hiltViewModel()) {
             onReintentar = { sesionViewModel.comprobar() },
             onSalir = { sesionViewModel.salir() }
         )
-        is EstadoSesion.SinSesion -> NavegacionAcceso(onEntrar = { sesionViewModel.entrar(it) })
+        is EstadoSesion.SinSesion -> {
+            val destino = destinoAcceso
+            if (destino == null) {
+                BienvenidaScreen(
+                    onIniciarSesion = { completarBienvenida(Rutas.LOGIN) },
+                    onCrearCuenta = { completarBienvenida(Rutas.REGISTRO) }
+                )
+            } else {
+                NavegacionAcceso(destinoInicial = destino, onEntrar = { sesionViewModel.entrar(it) })
+            }
+        }
         is EstadoSesion.Conectado -> key(actual.usuario.uid) {
-            NavegacionPrincipal(usuario = actual.usuario, onCerrarSesion = { sesionViewModel.salir() })
+            LaunchedEffect(Unit) { completarBienvenida(Rutas.LOGIN) }
+            NavegacionPrincipal(usuario = actual.usuario, onCerrarSesion = {
+                destinoAcceso = Rutas.LOGIN
+                sesionViewModel.salir()
+            })
         }
     }
 }
 
 // SIN SESIÓN
 @Composable
-fun NavegacionAcceso(onEntrar: (Usuario) -> Unit) {
+fun NavegacionAcceso(destinoInicial: String, onEntrar: (Usuario) -> Unit) {
     val navController = rememberNavController()
-    NavHost(navController = navController, startDestination = Rutas.LOGIN) {
+    NavHost(navController = navController, startDestination = destinoInicial) {
         composable(Rutas.LOGIN) {
             LoginScreen(
                 onEntrar = onEntrar,
@@ -83,7 +114,13 @@ fun NavegacionAcceso(onEntrar: (Usuario) -> Unit) {
         composable(Rutas.REGISTRO) {
             RegistroScreen(
                 onEntrar = onEntrar,
-                onVolver = { navController.popBackStack() }
+                onVolver = {
+                    if (!navController.popBackStack(Rutas.LOGIN, inclusive = false)) {
+                        navController.navigate(Rutas.LOGIN) {
+                            popUpTo(Rutas.REGISTRO) { inclusive = true }
+                        }
+                    }
+                }
             )
         }
     }
@@ -106,7 +143,7 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
         Scaffold(
             bottomBar = {
                 if (!pantallaAncha) {
-                    NavigationBar {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                         for (seccion in SECCIONES) {
                             NavigationBarItem(
                                 selected = rutaActual == seccion.ruta,
@@ -125,7 +162,10 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                     .padding(padding)
             ) {
                 if (pantallaAncha) {
-                    NavigationRail(windowInsets = WindowInsets(0, 0, 0, 0)) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        windowInsets = WindowInsets(0, 0, 0, 0)
+                    ) {
                         for (seccion in SECCIONES) {
                             NavigationRailItem(
                                 selected = rutaActual == seccion.ruta,
@@ -143,9 +183,14 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                 ) {
                     composable(Rutas.INICIO) { entrada ->
                         ConDatosEfectivo(entrada, usuario) { inicio, movimientos, inicioVm, movimientosVm ->
-                            InicioScreen(usuario, inicio, inicioVm, movimientos.carga) {
-                                movimientosVm.cargarSiHaceFalta(usuario.uid)
-                            }
+                            InicioScreen(
+                                usuario = usuario,
+                                estado = inicio,
+                                viewModel = inicioVm,
+                                movimientos = movimientos.carga,
+                                onIrAMovimientos = { irASeccion(navController, Rutas.MOVIMIENTOS) },
+                                onReintentarMovimientos = { movimientosVm.cargarSiHaceFalta(usuario.uid) }
+                            )
                         }
                     }
                     composable(Rutas.MOVIMIENTOS) { entrada ->
@@ -179,7 +224,11 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                             )
                         }
                     }
-                    composable(Rutas.INVERSIONES) { PendienteScreen(titulo = "Inversiones") }
+                    composable(Rutas.INVERSIONES) {
+                        PendienteScreen(titulo = "Inversiones", onIrAInicio = {
+                            irASeccion(navController, Rutas.INICIO)
+                        })
+                    }
                     composable(Rutas.AJUSTES) {
                         AjustesScreen(usuario = usuario, onCerrarSesion = onCerrarSesion)
                     }
