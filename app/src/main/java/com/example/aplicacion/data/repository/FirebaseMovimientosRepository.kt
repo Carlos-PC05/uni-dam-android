@@ -8,6 +8,11 @@ import com.google.firebase.firestore.Source
 import java.time.LocalDate
 import kotlinx.coroutines.tasks.await
 
+internal const val MOVIMIENTO_NO_EXISTE = "El movimiento ya no existe. Puede que se haya eliminado desde otro dispositivo."
+
+// Se distingue del resto de errores para retirar el movimiento de la lista cargada
+class MovimientoNoEncontrado : ErrorRemoto(MOVIMIENTO_NO_EXISTE)
+
 class FirebaseMovimientosRepository(private val firestore: FirebaseFirestore) : MovimientosRepository {
     override suspend fun cargar(uid: String): List<Movimiento> = llamadaRemota {
         coleccion(uid).get(Source.SERVER).await().documents.map(::leer)
@@ -20,19 +25,46 @@ class FirebaseMovimientosRepository(private val firestore: FirebaseFirestore) : 
             if (existente.exists()) {
                 leer(existente)
             } else {
-                val datos = mutableMapOf(
-                    "centimos" to movimiento.centimos,
-                    "dia" to movimiento.fecha.toEpochDay(),
-                    "categoria" to movimiento.categoria.name
-                )
-                movimiento.nota?.let { datos["nota"] = it }
-                transaccion.set(referencia, datos)
+                transaccion.set(referencia, datos(movimiento))
                 movimiento
             }
         }.await()
     }
 
+    override suspend fun actualizar(uid: String, movimiento: Movimiento): Movimiento = llamadaRemota {
+        val referencia = coleccion(uid).document(movimiento.id)
+        // Un set sobre un documento borrado lo volvería a crear: se comprueba antes en la misma transacción
+        val existia = firestore.runTransaction { transaccion ->
+            val existe = transaccion.get(referencia).exists()
+            if (existe) transaccion.set(referencia, datos(movimiento))
+            existe
+        }.await()
+        if (!existia) throw MovimientoNoEncontrado()
+        movimiento
+    }
+
+    // Sin conexión un delete() se encola y puede aplicarse después de mostrar el error;
+    // una transacción falla en vez de quedarse pendiente
+    override suspend fun eliminar(uid: String, id: String) = llamadaRemota {
+        val referencia = coleccion(uid).document(id)
+        firestore.runTransaction { transaccion ->
+            transaccion.delete(referencia)
+            Unit
+        }.await()
+    }
+
     private fun coleccion(uid: String) = firestore.collection("usuarios").document(uid).collection("movimientos")
+
+    // Sin nota no se guarda el campo; set reemplaza el documento entero y la borra si existía
+    private fun datos(movimiento: Movimiento): Map<String, Any> {
+        val datos = mutableMapOf<String, Any>(
+            "centimos" to movimiento.centimos,
+            "dia" to movimiento.fecha.toEpochDay(),
+            "categoria" to movimiento.categoria.name
+        )
+        movimiento.nota?.let { datos["nota"] = it }
+        return datos
+    }
 
     private fun leer(documento: DocumentSnapshot) = Movimiento(
         id = documento.id,

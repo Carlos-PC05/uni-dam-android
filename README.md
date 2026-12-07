@@ -100,6 +100,30 @@ aislamiento entre cuentas y guardados repetidos.
 El calendario usa la fecha local del dispositivo. Firestore aplica el límite
 de la fecha actual en UTC+14 para admitir registros desde cualquier huso horario.
 
+## Demostración de T05
+
+Continúa con la cuenta y los movimientos de la demostración de T04.
+
+1. En **Movimientos**, elige la categoría **Comida** junto al mes: solo aparece el
+   gasto de **200,00 €**. Elige **Salud**: aparece «No hay movimientos de Salud en…».
+   Vuelve a **Todas las categorías**.
+2. Abre el gasto de **Comida** y pulsa **Editar**. El formulario es el mismo que al
+   registrar y llega relleno con **200,00**. Prueba `0` y `12,345`: aparecen los
+   mismos errores que al crear y no se guarda nada.
+3. Cambia el importe a **250,00** y pulsa **Guardar cambios**. Aparece «Cambios
+   guardados.». En **Inicio**, los gastos pasan a **250,00 €** y el efectivo baja
+   **50,00 €**; la lista sigue teniendo una sola fila para ese gasto.
+4. Desconecta la red, edita el gasto y guarda: aparece el error, el formulario
+   conserva lo escrito y no se anuncia ningún cambio. Recupera la conexión y guarda.
+5. Pulsa **Eliminar** y después **Cancelar**: el movimiento sigue ahí. Pulsa
+   **Eliminar** y confirma: se vuelve a la lista con «Movimiento eliminado.» y los
+   gastos y el efectivo de **Inicio** dejan de contarlo.
+
+Las reglas de Firestore permiten editar y eliminar solo los movimientos propios, y
+una edición tiene que cumplir las mismas validaciones que la creación. Las pruebas
+unitarias cubren el filtro, la edición sin duplicados, las validaciones, el borrado
+y los errores remotos; las del emulador, la edición y el borrado entre dos cuentas.
+
 ## Integración continua
 
 Los PR hacia `main` ejecutan compilación, pruebas unitarias, Android Lint y

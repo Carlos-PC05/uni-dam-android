@@ -27,4 +27,14 @@ class ImporteTest {
         assertNull(parsearCentimos("--30"))
         assertNull(parsearCentimos("99999999999999999999"))
     }
+
+    @Test
+    fun elTextoEditableVuelveAlMismoImporte() {
+        assertEquals("12,34", textoImporte(1_234))
+        assertEquals("0,01", textoImporte(1))
+        assertEquals("30,00", textoImporte(3_000))
+        for (centimos in listOf(1L, 99L, 3_000L, 123_456_789L, Long.MAX_VALUE)) {
+            assertEquals(centimos, parsearCentimos(textoImporte(centimos)))
+        }
+    }
 }

@@ -7,4 +7,10 @@ interface MovimientosRepository {
 
     /** Devuelve el movimiento confirmado para el mismo identificador, incluso al reintentar. */
     suspend fun crear(uid: String, movimiento: Movimiento): Movimiento
+
+    /** Reemplaza un movimiento existente; falla con [ErrorRemoto] si ya no existe. */
+    suspend fun actualizar(uid: String, movimiento: Movimiento): Movimiento
+
+    /** Elimina el movimiento; repetirlo no es un error aunque ya no exista. */
+    suspend fun eliminar(uid: String, id: String)
 }

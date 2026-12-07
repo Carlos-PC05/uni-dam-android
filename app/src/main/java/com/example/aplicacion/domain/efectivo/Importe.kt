@@ -18,3 +18,8 @@ fun parsearCentimos(texto: String): Long? {
         return null
     }
 }
+
+/** Texto editable para un importe en céntimos (1234 -> "12,34"); [parsearCentimos] lo devuelve igual. */
+fun textoImporte(centimos: Long): String {
+    return BigDecimal.valueOf(centimos, 2).toPlainString().replace('.', ',')
+}
