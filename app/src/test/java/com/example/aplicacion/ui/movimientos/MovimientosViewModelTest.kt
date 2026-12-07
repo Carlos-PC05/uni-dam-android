@@ -326,6 +326,18 @@ class MovimientosViewModelTest {
         assertEquals(listOf(nomina), listado())
     }
 
+    @Test
+    fun sustituirMovimientosPoneLaListaConfirmadaSoloParaElMismoUsuario() = runTest {
+        cargarConMovimientos()
+        val confirmada = listOf(cena.copy(centimos = 2_000))
+
+        viewModel.sustituirMovimientos("beto", emptyList())
+        assertEquals(2, listado().size)
+
+        viewModel.sustituirMovimientos("ana", confirmada)
+        assertEquals(confirmada, listado())
+    }
+
     private fun cargarConMovimientos() {
         almacenados[cena.id] = cena
         almacenados[nomina.id] = nomina

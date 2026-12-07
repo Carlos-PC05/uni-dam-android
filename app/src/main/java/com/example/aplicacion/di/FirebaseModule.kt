@@ -1,7 +1,9 @@
 package com.example.aplicacion.di
 
 import com.example.aplicacion.data.repository.AuthRepository
+import com.example.aplicacion.data.repository.EfectivoRepository
 import com.example.aplicacion.data.repository.FirebaseAuthRepository
+import com.example.aplicacion.data.repository.FirebaseEfectivoRepository
 import com.example.aplicacion.data.repository.FirebaseMovimientosRepository
 import com.example.aplicacion.data.repository.FirebaseSaldoRepository
 import com.example.aplicacion.data.repository.MovimientosRepository
@@ -47,5 +49,15 @@ object FirebaseModule {
     @Singleton
     fun proveerMovimientosRepository(firestore: FirebaseFirestore): MovimientosRepository {
         return FirebaseMovimientosRepository(firestore)
+    }
+
+    @Provides
+    @Singleton
+    fun proveerEfectivoRepository(
+        firestore: FirebaseFirestore,
+        saldos: SaldoRepository,
+        movimientos: MovimientosRepository
+    ): EfectivoRepository {
+        return FirebaseEfectivoRepository(firestore, saldos, movimientos)
     }
 }

@@ -124,6 +124,49 @@ una edición tiene que cumplir las mismas validaciones que la creación. Las pru
 unitarias cubren el filtro, la edición sin duplicados, las validaciones, el borrado
 y los errores remotos; las del emulador, la edición y el borrado entre dos cuentas.
 
+## Demostración de T06
+
+Continúa con la cuenta de la demostración de T05. **Inicio** muestra un efectivo
+de **1.500,00 €** y un flujo de **+500,00 €**.
+
+1. Pulsa **Corregir saldo inicial**. El formulario llega relleno con **1000,00** y
+   muestra la fecha del saldo, que no cambia. Guarda **1.100,00**: aparece «Saldo
+   inicial corregido.», el efectivo sube **100,00 €** hasta **1.600,00 €** y el flujo
+   sigue en **+500,00 €**.
+2. Pulsa **Ajustar efectivo**. El formulario muestra el efectivo calculado de
+   **1.600,00 €**. Escribe el efectivo real, **1.550,00**, y guarda: aparece
+   «Efectivo ajustado.» y el efectivo pasa a **1.550,00 €**. La diferencia de
+   **−50,00 €** se guarda como ajuste; el flujo sigue en **+500,00 €** y no
+   aparece ningún movimiento nuevo.
+3. Registra un gasto de **20,00 €** en **Comida**. En **Inicio**, el efectivo baja a
+   **1.530,00 €** y el flujo, a **+480,00 €**: el ajuste se mantiene.
+4. Ajusta el efectivo a **0** y después a **−10,00** con el selector de signo: ambos
+   se admiten. Vuelve a ajustarlo a **1.530,00**.
+5. Desconecta la red y guarda un ajuste: aparece el error y el formulario conserva
+   lo escrito. Recupera la conexión y pulsa otra vez **Guardar ajuste**: la
+   diferencia se aplica una sola vez.
+
+Los ajustes no tienen historial visible. Se guardan como un único total en
+`usuarios/{uid}/efectivo/estado`, junto a una `version` que sube en cada cambio
+del efectivo (saldo, movimientos o ajustes). Un ajuste solo se guarda si la
+versión no ha cambiado desde que se calculó; si otro dispositivo cambia el
+efectivo a la vez, se recalcula y, tras tres intentos, se muestra un aviso. Al
+confirmar, Inicio muestra el saldo, los movimientos y los ajustes con los que se
+calculó, así que el efectivo mostrado es el importe indicado aunque otro
+dispositivo haya cambiado los movimientos. Cada ajuste lleva un identificador y
+crea en la misma operación un comprobante en `usuarios/{uid}/ajustes/{id}`, que no
+se modifica ni se borra: repetirlo tras perder la respuesta no lo aplica dos veces,
+aunque otro dispositivo haya ajustado después. Las reglas de Firestore exigen subir
+la versión en cada escritura y crear el comprobante al cambiar la suma de ajustes,
+por lo que una versión anterior de la aplicación ya no puede guardar movimientos.
+
+Las pruebas unitarias cubren el cálculo de la diferencia, los ejemplos anteriores,
+el flujo sin cambios, la doble pulsación, el reintento sin duplicados y los
+errores remotos, también con dos dispositivos; las del emulador, la versión
+obligatoria, el comprobante de cada ajuste, el rechazo de un ajuste calculado con
+una versión antigua o ya aplicado y que solo el propietario puede corregir
+su saldo y ajustar su efectivo.
+
 ## Integración continua
 
 Los PR hacia `main` ejecutan compilación, pruebas unitarias, Android Lint y

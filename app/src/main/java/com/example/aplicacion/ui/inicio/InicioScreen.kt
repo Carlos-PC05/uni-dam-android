@@ -19,6 +19,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,9 +45,11 @@ import com.example.aplicacion.domain.acceso.Usuario
 import com.example.aplicacion.ui.componentes.BotonPrincipal
 import com.example.aplicacion.ui.componentes.CampoTexto
 import com.example.aplicacion.ui.componentes.MensajeError
+import com.example.aplicacion.ui.componentes.MensajeInformativo
 import com.example.aplicacion.ui.componentes.SelectorMes
 import com.example.aplicacion.ui.componentes.formatearEuros
 import com.example.aplicacion.ui.componentes.formatearEurosConSigno
+import com.example.aplicacion.ui.componentes.formatearFecha
 import com.example.aplicacion.ui.movimientos.CargaMovimientos
 import com.example.aplicacion.ui.theme.CifraEfectivo
 import com.example.aplicacion.ui.theme.FondoEfectivo
@@ -61,7 +64,8 @@ fun InicioScreen(
     viewModel: InicioViewModel,
     movimientos: CargaMovimientos,
     onIrAMovimientos: () -> Unit,
-    onReintentarMovimientos: () -> Unit
+    onReintentarMovimientos: () -> Unit,
+    onMovimientosConfirmados: (List<Movimiento>) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -84,7 +88,18 @@ fun InicioScreen(
                     MensajeError(movimientos.mensaje)
                     Button(onClick = onReintentarMovimientos) { Text("Reintentar") }
                 }
-                is CargaMovimientos.Cargada -> ResumenEfectivo(estado.saldo, movimientos.movimientos, onIrAMovimientos)
+                is CargaMovimientos.Cargada -> {
+                    ResumenEfectivo(estado.saldo, movimientos.movimientos, estado.ajustes, onIrAMovimientos)
+                    OperacionesEfectivo(
+                        estado = estado,
+                        movimientos = movimientos.movimientos,
+                        onAbrir = viewModel::abrir,
+                        onCambiarImporte = viewModel::cambiarImporte,
+                        onCambiarSigno = viewModel::cambiarSigno,
+                        onGuardar = { viewModel.guardarOperacion(usuario.uid, onMovimientosConfirmados) },
+                        onCancelar = viewModel::cancelar
+                    )
+                }
             }
             is InicioUiState.Cargando -> Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -113,11 +128,12 @@ fun InicioScreen(
 private fun ResumenEfectivo(
     saldo: SaldoInicial,
     movimientos: List<Movimiento>,
+    ajustes: Long,
     onIrAMovimientos: () -> Unit
 ) {
     var mesGuardado by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     val mes = YearMonth.parse(mesGuardado)
-    val resumen = remember(saldo, movimientos, mes) { resumirEfectivo(saldo, movimientos, mes) }
+    val resumen = remember(saldo, movimientos, mes, ajustes) { resumirEfectivo(saldo, movimientos, mes, ajustes) }
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val cambiarMes: (YearMonth) -> Unit = { mesGuardado = it.toString() }
@@ -190,7 +206,6 @@ private fun FlujoMensual(
 }
 
 // SALDO INICIAL
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FormularioSaldoInicial(
     estado: InicioUiState.Formulario,
@@ -201,35 +216,127 @@ private fun FormularioSaldoInicial(
     Text("¿Con cuánta liquidez empiezas?", style = MaterialTheme.typography.titleLarge)
     Text("Indica el efectivo disponible con el que empiezas hoy antes de registrar movimientos.")
 
+    ImporteConSigno(
+        importe = estado.importe,
+        negativo = estado.negativo,
+        errorImporte = estado.errorImporte,
+        errorGuardado = estado.errorGuardado,
+        guardando = estado.guardando,
+        onCambiarImporte = onCambiarImporte,
+        onCambiarSigno = onCambiarSigno
+    )
+
+    BotonPrincipal(texto = "Guardar saldo inicial", cargando = estado.guardando, onClick = onGuardar)
+}
+
+// Selector de signo, importe y error de guardado: lo comparten el saldo inicial, su corrección y el ajuste
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ImporteConSigno(
+    importe: String,
+    negativo: Boolean,
+    errorImporte: String?,
+    errorGuardado: String?,
+    guardando: Boolean,
+    onCambiarImporte: (String) -> Unit,
+    onCambiarSigno: (Boolean) -> Unit
+) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
         FilterChip(
-            selected = !estado.negativo,
+            selected = !negativo,
             onClick = { onCambiarSigno(false) },
-            enabled = !estado.guardando,
+            enabled = !guardando,
             label = { Text("Positivo (+)") }
         )
         FilterChip(
-            selected = estado.negativo,
+            selected = negativo,
             onClick = { onCambiarSigno(true) },
-            enabled = !estado.guardando,
+            enabled = !guardando,
             label = { Text("Negativo (−)") }
         )
     }
 
     CampoTexto(
-        valor = estado.importe,
+        valor = importe,
         onCambio = onCambiarImporte,
         etiqueta = "Importe (€)",
-        error = estado.errorImporte,
-        habilitado = !estado.guardando,
+        error = errorImporte,
+        habilitado = !guardando,
         tipoTeclado = KeyboardType.Decimal,
         ayuda = "Elige si es positivo o negativo; usa como mucho dos decimales."
     )
 
-    val errorGuardado = estado.errorGuardado
     if (errorGuardado != null) {
         MensajeError(errorGuardado)
     }
+}
 
-    BotonPrincipal(texto = "Guardar saldo inicial", cargando = estado.guardando, onClick = onGuardar)
+// CORREGIR SALDO INICIAL Y AJUSTAR EFECTIVO
+@Composable
+private fun OperacionesEfectivo(
+    estado: InicioUiState.Cargado,
+    movimientos: List<Movimiento>,
+    onAbrir: (OperacionEfectivo) -> Unit,
+    onCambiarImporte: (String) -> Unit,
+    onCambiarSigno: (Boolean) -> Unit,
+    onGuardar: () -> Unit,
+    onCancelar: () -> Unit
+) {
+    val formulario = estado.formulario
+    if (formulario == null) {
+        when (estado.confirmada) {
+            OperacionEfectivo.CORREGIR_SALDO -> MensajeInformativo("Saldo inicial corregido.")
+            OperacionEfectivo.AJUSTAR_EFECTIVO -> MensajeInformativo("Efectivo ajustado.")
+            null -> Unit
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OutlinedButton(onClick = { onAbrir(OperacionEfectivo.CORREGIR_SALDO) }, modifier = Modifier.weight(1f)) {
+                Text("Corregir saldo inicial", textAlign = TextAlign.Center)
+            }
+            OutlinedButton(onClick = { onAbrir(OperacionEfectivo.AJUSTAR_EFECTIVO) }, modifier = Modifier.weight(1f)) {
+                Text("Ajustar efectivo", textAlign = TextAlign.Center)
+            }
+        }
+        return
+    }
+
+    HorizontalDivider()
+    when (formulario.operacion) {
+        OperacionEfectivo.CORREGIR_SALDO -> {
+            Text("Corregir saldo inicial", style = MaterialTheme.typography.titleLarge)
+            Text("Fecha: ${formatearFecha(estado.saldo.fecha)} (no cambia)")
+            Text("Cambia el importe con el que empezaste; los movimientos no se modifican.")
+        }
+        OperacionEfectivo.AJUSTAR_EFECTIVO -> {
+            // El efectivo no depende del mes: cualquier mes da la misma cifra
+            val calculado = remember(estado.saldo, movimientos, estado.ajustes) {
+                resumirEfectivo(estado.saldo, movimientos, YearMonth.now(), estado.ajustes).efectivo
+            }
+            Text("Ajustar efectivo", style = MaterialTheme.typography.titleLarge)
+            Text("Efectivo calculado: ${formatearEuros(calculado)}")
+            Text("Indica el efectivo que tienes de verdad; se guardará la diferencia sin contar en el flujo de caja.")
+        }
+    }
+
+    ImporteConSigno(
+        importe = formulario.importe,
+        negativo = formulario.negativo,
+        errorImporte = formulario.errorImporte,
+        errorGuardado = formulario.errorGuardado,
+        guardando = formulario.guardando,
+        onCambiarImporte = onCambiarImporte,
+        onCambiarSigno = onCambiarSigno
+    )
+
+    val textoGuardar = when (formulario.operacion) {
+        OperacionEfectivo.CORREGIR_SALDO -> "Guardar corrección"
+        OperacionEfectivo.AJUSTAR_EFECTIVO -> "Guardar ajuste"
+    }
+    BotonPrincipal(texto = textoGuardar, cargando = formulario.guardando, onClick = onGuardar)
+    TextButton(onClick = onCancelar, enabled = !formulario.guardando, modifier = Modifier.fillMaxWidth()) {
+        Text("Cancelar")
+    }
 }
