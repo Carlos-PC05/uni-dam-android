@@ -36,6 +36,16 @@ class MovimientosViewModelTest {
             if (perderRespuesta) throw ErrorRemoto("Sin conexión")
             return guardado
         }
+
+        override suspend fun actualizar(uid: String, movimiento: Movimiento): Movimiento {
+            if (movimiento.id !in almacenados) throw ErrorRemoto("No existe")
+            almacenados[movimiento.id] = movimiento
+            return movimiento
+        }
+
+        override suspend fun eliminar(uid: String, id: String) {
+            almacenados.remove(id)
+        }
     }
     private val estadoGuardado = SavedStateHandle()
     private val viewModel = MovimientosViewModel(repositorio, estadoGuardado) { hoy }
