@@ -1,33 +1,43 @@
 package com.example.aplicacion.ui.inicio
 
+import com.example.aplicacion.data.repository.EfectivoConfirmado
 import com.example.aplicacion.data.repository.EfectivoRepository
 import com.example.aplicacion.data.repository.ErrorRemoto
+import com.example.aplicacion.domain.efectivo.Movimiento
+import com.example.aplicacion.domain.efectivo.SaldoInicial
+import com.example.aplicacion.domain.efectivo.resumirEfectivo
+import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.CompletableDeferred
 
-// Efectivo en memoria: el calculado se fija desde el test para simular saldo y movimientos
+// Efectivo del "servidor" en memoria: saldo, movimientos y ajustes pueden cambiar desde otro dispositivo
 class FakeEfectivoRepository : EfectivoRepository {
 
+    var saldo = SaldoInicial(0, LocalDate.of(2026, 1, 1))
+    var movimientos = listOf<Movimiento>()
     var ajustes = 0L
-    // Efectivo calculado sin ajustes (saldo inicial + movimientos), en céntimos
-    var calculadoSinAjustes = 0L
     var errorAjuste: ErrorRemoto? = null
     var esperaServidor: CompletableDeferred<Unit>? = null
     // Si es true, el ajuste se guarda pero la respuesta no llega (como una pérdida de red)
     var perderRespuesta = false
 
     val intentos = mutableListOf<String>()
-    private val aplicados = mutableSetOf<String>()
+    // Como los comprobantes de Firestore: se recuerdan todos los ids aplicados
+    private val comprobantes = mutableSetOf<String>()
+
+    // Efectivo que calcula el servidor con sus datos actuales, en céntimos
+    val efectivo: Long get() = resumirEfectivo(saldo, movimientos, YearMonth.now(), ajustes).efectivo.toLong()
 
     override suspend fun cargarAjustes(uid: String): Long = ajustes
 
-    override suspend fun ajustar(uid: String, real: Long, idIntento: String): Long {
+    override suspend fun ajustar(uid: String, real: Long, idIntento: String): EfectivoConfirmado {
         intentos += idIntento
         esperaServidor?.await()
         errorAjuste?.let { throw it }
-        if (aplicados.add(idIntento)) {
-            ajustes += real - (calculadoSinAjustes + ajustes)
+        if (comprobantes.add(idIntento)) {
+            ajustes += real - efectivo
         }
         if (perderRespuesta) throw ErrorRemoto("Sin conexión")
-        return ajustes
+        return EfectivoConfirmado(saldo, movimientos, ajustes)
     }
 }

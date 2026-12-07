@@ -8,6 +8,7 @@ import com.example.aplicacion.data.repository.SaldoRepository
 import com.example.aplicacion.domain.efectivo.parsearCentimos
 import com.example.aplicacion.domain.efectivo.textoImporte
 import com.example.aplicacion.domain.efectivo.validarImporte
+import com.example.aplicacion.domain.efectivo.Movimiento
 import com.example.aplicacion.domain.efectivo.SaldoInicial
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
@@ -201,7 +202,11 @@ class InicioViewModel internal constructor(
         _estado.value = actual.copy(formulario = null)
     }
 
-    fun guardarOperacion(uid: String) {
+    /**
+     * [onMovimientosConfirmados] recibe la lista con la que se confirmó un ajuste, para que la
+     * pantalla muestre saldo, movimientos y ajustes de la misma versión.
+     */
+    fun guardarOperacion(uid: String, onMovimientosConfirmados: (List<Movimiento>) -> Unit = {}) {
         val actual = _estado.value as? InicioUiState.Cargado ?: return
         val formulario = actual.formulario ?: return
         if (formulario.guardando || uid != uidActual) return
@@ -225,10 +230,16 @@ class InicioViewModel internal constructor(
                         _estado.update { (it as? InicioUiState.Cargado)?.copy(saldo = corregido).confirmar(formulario.operacion) ?: it }
                     }
                     OperacionEfectivo.AJUSTAR_EFECTIVO -> {
-                        val ajustes = efectivo.ajustar(uid, centimosConSigno, intento)
+                        val confirmado = efectivo.ajustar(uid, centimosConSigno, intento)
                         if (uid != uidActual) return@launch
                         idAjuste = UUID.randomUUID().toString()
-                        _estado.update { (it as? InicioUiState.Cargado)?.copy(ajustes = ajustes).confirmar(formulario.operacion) ?: it }
+                        // Primero la lista y después Inicio, en el mismo paso: nunca se dibuja una mezcla
+                        onMovimientosConfirmados(confirmado.movimientos)
+                        _estado.update {
+                            (it as? InicioUiState.Cargado)
+                                ?.copy(saldo = confirmado.saldo, ajustes = confirmado.ajustes)
+                                .confirmar(formulario.operacion) ?: it
+                        }
                     }
                 }
             } catch (e: ErrorRemoto) {

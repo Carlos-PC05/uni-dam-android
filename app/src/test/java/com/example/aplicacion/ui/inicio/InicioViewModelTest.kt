@@ -250,7 +250,7 @@ class InicioViewModelTest {
     private fun cargarConSaldo(centimos: Long) {
         repositorio.guardados["ana"] = SaldoInicial(centimos, fechaSaldo)
         // Sin movimientos: el efectivo calculado sin ajustes es el saldo inicial
-        efectivo.calculadoSinAjustes = centimos
+        efectivo.saldo = SaldoInicial(centimos, fechaSaldo)
         viewModel.cargarSiHaceFalta("ana")
     }
 
@@ -332,17 +332,54 @@ class InicioViewModelTest {
     }
 
     @Test
+    fun siOtroDispositivoCambiaLosMovimientosMuestraElImporteAjustado() = runTest {
+        cargarConSaldo(90000)
+        advanceUntilIdle()
+        // Inicio tiene 900 € en memoria; otro dispositivo registra un gasto de 20 € (880 € en el servidor)
+        val gasto = Movimiento("taxi", 2000, hoy, CategoriaMovimiento.TRANSPORTE)
+        efectivo.movimientos = listOf(gasto)
+        var confirmados: List<Movimiento>? = null
+
+        viewModel.abrir(OperacionEfectivo.AJUSTAR_EFECTIVO)
+        viewModel.cambiarImporte("850")
+        viewModel.guardarOperacion("ana") { confirmados = it }
+        advanceUntilIdle()
+
+        // Se guarda −30 € sobre los 880 € del servidor, y la pantalla recibe esa misma lista
+        val estado = cargado()
+        assertEquals(-3000L, estado.ajustes)
+        assertEquals(listOf(gasto), confirmados)
+        val mostrado = resumirEfectivo(estado.saldo, checkNotNull(confirmados), YearMonth.from(hoy), estado.ajustes)
+        assertEquals(85000L.toBigInteger(), mostrado.efectivo)
+    }
+
+    @Test
+    fun siOtroDispositivoCorrigeElSaldoInicioUsaElConfirmado() = runTest {
+        cargarConSaldo(90000)
+        advanceUntilIdle()
+        efectivo.saldo = SaldoInicial(100000, fechaSaldo)
+
+        guardarAjuste("850")
+        advanceUntilIdle()
+
+        assertEquals(SaldoInicial(100000, fechaSaldo), cargado().saldo)
+        assertEquals(-15000L, cargado().ajustes)
+    }
+
+    @Test
     fun ajustarAdmiteCeroYNegativos() = runTest {
         cargarConSaldo(1000)
         advanceUntilIdle()
 
         guardarAjuste("30", negativo = true)
         advanceUntilIdle()
-        assertEquals(-3000L, efectivo.calculadoSinAjustes + cargado().ajustes)
+        assertEquals(-3000L, efectivo.efectivo)
+        assertEquals(efectivo.ajustes, cargado().ajustes)
 
         guardarAjuste("0")
         advanceUntilIdle()
-        assertEquals(0L, efectivo.calculadoSinAjustes + cargado().ajustes)
+        assertEquals(0L, efectivo.efectivo)
+        assertEquals(efectivo.ajustes, cargado().ajustes)
     }
 
     @Test

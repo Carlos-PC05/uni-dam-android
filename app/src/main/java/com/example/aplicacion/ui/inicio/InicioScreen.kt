@@ -64,7 +64,8 @@ fun InicioScreen(
     viewModel: InicioViewModel,
     movimientos: CargaMovimientos,
     onIrAMovimientos: () -> Unit,
-    onReintentarMovimientos: () -> Unit
+    onReintentarMovimientos: () -> Unit,
+    onMovimientosConfirmados: (List<Movimiento>) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -95,7 +96,7 @@ fun InicioScreen(
                         onAbrir = viewModel::abrir,
                         onCambiarImporte = viewModel::cambiarImporte,
                         onCambiarSigno = viewModel::cambiarSigno,
-                        onGuardar = { viewModel.guardarOperacion(usuario.uid) },
+                        onGuardar = { viewModel.guardarOperacion(usuario.uid, onMovimientosConfirmados) },
                         onCancelar = viewModel::cancelar
                     )
                 }
