@@ -24,5 +24,5 @@ val SECCIONES = listOf(
     Seccion(Rutas.INICIO, "Inicio", R.drawable.ic_inicio),
     Seccion(Rutas.MOVIMIENTOS, "Movimientos", R.drawable.ic_movimientos),
     Seccion(Rutas.INVERSIONES, "Inversiones", R.drawable.ic_inversiones),
-    Seccion(Rutas.AJUSTES, "Ajustes", R.drawable.ic_ajustes)
+    Seccion(Rutas.AJUSTES, "Perfil", R.drawable.ic_perfil)
 )

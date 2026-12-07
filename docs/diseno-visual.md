@@ -1,23 +1,22 @@
 # Dirección visual de la app
 
-## Acuerdos
-
-- El tema de Material 3 en Jetpack Compose tendrá una paleta verde propia, inspirada en los billetes de dólar. La paleta de marca será independiente de los colores dinámicos del dispositivo.
-- Inicio será la primera pantalla donde se validará el estilo. La variante A es el punto de partida, con una tarjeta de efectivo protagonista, formas redondeadas y un resumen mensual que muestra ingresos y gastos en dos bloques.
-- El verde de marca y el verde de los importes positivos tendrán tonalidades distintas. Los importes conservarán sus signos y el resumen sus etiquetas para que el significado se entienda también sin el color.
-- El tema seguirá el ajuste claro u oscuro de Android. Ambos modos conservarán la distribución y la jerarquía de la variante A, con tonos y contrastes adaptados a sus fondos.
-- La rama `feat/mejorar-estilos` cubre el rediseño visual de toda la aplicación. Inicio sirve como referencia para aplicar el sistema al resto de pantallas existentes.
-- El alcance incluye inicio de sesión, registro, Inicio y saldo inicial, Movimientos y su formulario, Inversiones, Ajustes, navegación y componentes compartidos. Las reglas compartidas servirán de referencia para futuras pantallas y componentes.
-
-[Prototipo de Inicio, variante A](prototipo-inicio.html?variant=a)
+La interfaz usa Material 3 en Jetpack Compose. El diseño combina la jerarquía editorial de NerdWallet con la identidad verde acordada para la app. La paleta de marca es fija y el tema sigue el modo claro u oscuro de Android.
 
 ## Reglas para nuevas pantallas
 
-- Usa `MaterialTheme.colorScheme` para las superficies, la navegación y los controles. Reserva `primary` y `onPrimary` para la acción o el dato principal. Usa los contenedores suaves para agrupar contenido y sus roles `on…` para el texto.
-- Usa `colorImportePositivo` para importes estrictamente positivos sobre fondos neutros. Muestra el signo y la etiqueta del importe. Usa `error` para fallos y validación de formularios.
-- Usa `headlineMedium` para títulos de pantalla, `titleLarge` para secciones y `titleMedium` para encabezados dentro de ellas. Reserva `displaySmall` para la cifra protagonista.
-- Usa las formas del tema. Las esquinas pequeñas, medianas y grandes son de 12, 16 y 24 dp. Como referencia, Inicio usa 24 dp de margen, 16 dp para separar secciones y 12 dp entre tarjetas relacionadas.
-- Reutiliza los campos, botones y el selector de mes compartidos. Deja que el texto pueda saltar de línea y que la vista pueda desplazarse en formularios y estados largos.
-- Comprueba cada vista con las dos paletas, texto ampliado y a ambos lados del umbral de navegación de 600 dp. Recorre los estados de carga, error y vacío que correspondan.
+- Centra el contenido en una columna con márgenes simétricos. Usa 24 dp de margen como punto de partida y limita el ancho de formularios y listas. En Inicio, el saldo y el resumen aparecen en paralelo cuando hay espacio suficiente para ambos.
+- Usa `headlineMedium` para títulos, `titleLarge` para secciones y `titleMedium` para datos destacados. Reserva `displaySmall` para cifras protagonistas. Usa las formas del tema en botones y contenedores.
+- Usa `MaterialTheme.colorScheme` para superficies y controles y acompaña cada fondo con su rol de texto. La tarjeta de efectivo usa verde bosque y lima. Emplea `colorImportePositivo` para importes positivos sobre fondos compatibles y `error` para fallos. Mantén visibles los signos y etiquetas.
+- Reutiliza campos, botones y el selector mensual. El selector muestra el mes elegido y permite recorrer los años anteriores. Verifica los estados de carga, error y vacío y revisa que el contenido pueda ajustarse con texto ampliado.
+- Conserva la barra inferior en pantallas compactas y la navegación lateral desde 600 dp. La etiqueta de Perfil acompaña siempre al icono de persona.
 
-Los flujos actuales se conservan. Inversiones mantiene su estado pendiente dentro del tema común.
+## Flujos aplicados
+
+- Bienvenida ofrece iniciar sesión o crear cuenta y se descarta al continuar. La recuperación de contraseña parte de Inicio de sesión. El ojo dentro de los campos permite mostrar u ocultar el valor.
+- Inicio muestra el efectivo disponible y el flujo de caja de un mes. ComposeCharts representa ingresos y gastos en la misma escala. Las cantidades exactas se leen debajo de las barras.
+- Movimientos sitúa el botón de alta junto al encabezado y abre el formulario en una vista propia. Las filas alinean la categoría y fecha a la izquierda y el importe a la derecha.
+- Perfil agrupa los datos de cuenta, las preferencias y el cierre de sesión. Inversiones muestra su estado pendiente y ofrece volver a Inicio.
+
+## Prototipo y referencias
+
+El recorrido de revisión se abre localmente en `docs/agents/prototipos/index.html`. La composición se apoya en [NerdWallet en getdesign.md](https://getdesign.md/nerdwallet/design-md) y en patrones de las [plantillas de apps de Design.md Pro](https://getdesign.md/design-md-pro?start=app).

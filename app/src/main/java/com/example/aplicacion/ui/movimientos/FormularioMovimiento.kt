@@ -11,6 +11,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
@@ -60,7 +61,12 @@ fun FormularioMovimiento(
             habilitado = habilitado,
             tipoTeclado = KeyboardType.Decimal
         )
-        OutlinedButton(enabled = habilitado && fechaDisponible, onClick = { calendarioAbierto = true }) {
+        OutlinedButton(
+            enabled = habilitado && fechaDisponible,
+            onClick = { calendarioAbierto = true },
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.small
+        ) {
             Text("Fecha: ${formatearFecha(estado.fecha)}")
         }
         estado.errorFecha?.let { MensajeError(it) }
@@ -74,7 +80,12 @@ fun FormularioMovimiento(
             )
         }
         Box {
-            OutlinedButton(enabled = habilitado, onClick = { categoriasAbiertas = true }) {
+            OutlinedButton(
+                enabled = habilitado,
+                onClick = { categoriasAbiertas = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.small
+            ) {
                 Text(estado.categoria?.let { "Categoría: ${it.nombre}" } ?: "Elegir categoría")
             }
             DropdownMenu(expanded = categoriasAbiertas, onDismissRequest = { categoriasAbiertas = false }) {

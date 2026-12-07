@@ -11,12 +11,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 private val Formas = Shapes(
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp)
+    small = RoundedCornerShape(6.dp),
+    medium = RoundedCornerShape(10.dp),
+    large = RoundedCornerShape(14.dp)
 )
 
-private val ImportePositivoClaro = Color(0xFF176B36)
+private val ImportePositivoClaro = Color(0xFF007248)
 private val ImportePositivoOscuro = Color(0xFFA8E6AD)
 private val LocalImportePositivo = staticCompositionLocalOf { ImportePositivoClaro }
 

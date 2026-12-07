@@ -75,7 +75,7 @@ fun RegistroScreen(
             enabled = !estado.cargando,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Ya tengo cuenta")
+            Text("Iniciar sesión")
         }
     }
 }
