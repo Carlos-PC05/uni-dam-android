@@ -64,13 +64,14 @@ service cloud.firestore {
     function valoracionValida(uid, inversionId, valoracionId) {
       let datos = request.resource.data;
       let refInversion = /databases/$(database)/documents/usuarios/$(uid)/inversiones/$(inversionId);
-      let inv = existsAfter(refInversion) ? getAfter(refInversion).data : get(refInversion).data;
       return esUuid(valoracionId)
         && datos.keys().hasOnly(['dia', 'centimos'])
         && datos.centimos is int && datos.centimos >= 0
         && hastaHoy(datos.dia)
-        && (exists(refInversion) || existsAfter(refInversion))
-        && datos.dia >= inv.fechaCompraDia;
+        && (
+          (exists(refInversion) && datos.dia >= get(refInversion).data.fechaCompraDia)
+          || (existsAfter(refInversion) && datos.dia >= getAfter(refInversion).data.fechaCompraDia)
+        );
     }
 
     // VERSIÓN DEL EFECTIVO
