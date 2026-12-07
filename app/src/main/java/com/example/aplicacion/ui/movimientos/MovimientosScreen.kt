@@ -24,7 +24,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -33,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -113,7 +116,15 @@ fun MovimientosScreen(
                 enabled = !estado.formulario.guardando
             ) { Text("Volver a Movimientos") }
             Text("Registrar movimiento", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-            FormularioMovimiento(estado.formulario, inicio.saldo, viewModel) {
+            FormularioMovimiento(
+                estado = estado.formulario,
+                saldo = inicio.saldo,
+                onImporte = viewModel::cambiarImporte,
+                onFecha = viewModel::cambiarFecha,
+                onCategoria = viewModel::cambiarCategoria,
+                onNota = viewModel::cambiarNota,
+                textoBoton = "Guardar movimiento"
+            ) {
                 viewModel.guardar(usuario.uid, inicio.saldo)
             }
         }
@@ -158,6 +169,9 @@ fun MovimientosScreen(
                     if (confirmado != null) item {
                         Text("Movimiento guardado.", modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     }
+                    if (estado.eliminacion is Eliminacion.Hecha) item {
+                        Text("Movimiento eliminado.", modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    }
                     item {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
@@ -186,32 +200,74 @@ fun MovimientosScreen(
 
 @Composable
 fun DetalleMovimientoScreen(
+    usuario: Usuario,
     inicio: InicioUiState,
-    carga: CargaMovimientos,
+    estado: MovimientosUiState,
+    viewModel: MovimientosViewModel,
     id: String,
     onReintentarSaldo: () -> Unit,
-    onReintentar: () -> Unit,
     onVolver: () -> Unit
 ) {
+    val carga = estado.carga
+    val edicion = estado.edicion?.takeIf { it.id == id }
+    val eliminacion = estado.eliminacion?.takeIf { it.id == id }
+    val ocupado = edicion?.formulario?.guardando == true || eliminacion is Eliminacion.EnCurso
+    var confirmarEliminacion by rememberSaveable { mutableStateOf(false) }
+
+    // Tras eliminarlo ya no hay nada que mostrar: se vuelve a la lista
+    LaunchedEffect(eliminacion) {
+        if (eliminacion is Eliminacion.Hecha) onVolver()
+    }
+    if (edicion != null) {
+        BackHandler { if (!ocupado) viewModel.cancelarEdicion() }
+    }
+
     Column(
-        modifier = Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+        modifier = Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = 560.dp).fillMaxWidth()
+            .imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        OutlinedButton(onClick = onVolver) { Text("Volver a Movimientos") }
-        Text("Detalle del movimiento", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+        OutlinedButton(onClick = onVolver, enabled = !ocupado) { Text("Volver a Movimientos") }
+        Text(
+            if (edicion != null) "Editar movimiento" else "Detalle del movimiento",
+            style = MaterialTheme.typography.headlineMedium,
+            textAlign = TextAlign.Center
+        )
         when (inicio) {
             InicioUiState.Cargando -> Text("Consultando tu saldo…")
             is InicioUiState.ErrorCarga -> ErrorConsulta(inicio.mensaje, onReintentarSaldo)
             is InicioUiState.Formulario -> Text("El movimiento no está disponible.")
             is InicioUiState.Cargado -> when (carga) {
                 CargaMovimientos.Cargando -> Text("Consultando movimientos…")
-                is CargaMovimientos.Error -> ErrorConsulta(carga.mensaje, onReintentar)
+                is CargaMovimientos.Error -> ErrorConsulta(carga.mensaje) { viewModel.cargarSiHaceFalta(usuario.uid) }
                 is CargaMovimientos.Cargada -> {
                     val movimiento = carga.movimientos.find { it.id == id }
                     if (movimiento == null) {
                         Text("El movimiento no está disponible.")
+                    } else if (edicion != null) {
+                        // MISMO FORMULARIO QUE AL CREAR
+                        FormularioMovimiento(
+                            estado = edicion.formulario,
+                            saldo = inicio.saldo,
+                            onImporte = viewModel::cambiarImporteEdicion,
+                            onFecha = viewModel::cambiarFechaEdicion,
+                            onCategoria = viewModel::cambiarCategoriaEdicion,
+                            onNota = viewModel::cambiarNotaEdicion,
+                            textoBoton = "Guardar cambios"
+                        ) {
+                            viewModel.guardarEdicion(usuario.uid, inicio.saldo)
+                        }
+                        OutlinedButton(
+                            onClick = viewModel::cancelarEdicion,
+                            enabled = !ocupado,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.small
+                        ) { Text("Cancelar edición") }
                     } else {
+                        if (estado.actualizado?.id == id) {
+                            Text("Cambios guardados.", modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        }
                         Column(
                             modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
                                 .background(MaterialTheme.colorScheme.primaryContainer).padding(24.dp),
@@ -227,6 +283,39 @@ fun DetalleMovimientoScreen(
                             HorizontalDivider()
                             Text("Nota", style = MaterialTheme.typography.labelLarge)
                             Text(movimiento.nota ?: "Sin nota.")
+                        }
+                        if (eliminacion is Eliminacion.Fallida) MensajeError(eliminacion.mensaje)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Button(
+                                onClick = { viewModel.empezarEdicion(movimiento) },
+                                enabled = !ocupado,
+                                shape = MaterialTheme.shapes.small
+                            ) { Text("Editar") }
+                            OutlinedButton(
+                                onClick = { confirmarEliminacion = true },
+                                enabled = !ocupado,
+                                shape = MaterialTheme.shapes.small,
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                            ) { Text(if (eliminacion is Eliminacion.EnCurso) "Eliminando…" else "Eliminar") }
+                        }
+                        if (confirmarEliminacion) {
+                            AlertDialog(
+                                onDismissRequest = { confirmarEliminacion = false },
+                                title = { Text("¿Eliminar este movimiento?") },
+                                text = { Text("Se quitará del efectivo, del resumen mensual y del gráfico. No se puede deshacer.") },
+                                confirmButton = {
+                                    TextButton(
+                                        onClick = {
+                                            confirmarEliminacion = false
+                                            viewModel.eliminar(usuario.uid, id)
+                                        },
+                                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                                    ) { Text("Eliminar") }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { confirmarEliminacion = false }) { Text("Cancelar") }
+                                }
+                            )
                         }
                     }
                 }
