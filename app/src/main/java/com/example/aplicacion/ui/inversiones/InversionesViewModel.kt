@@ -1,4 +1,4 @@
-﻿package com.example.aplicacion.ui.inversiones
+package com.example.aplicacion.ui.inversiones
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -61,8 +61,6 @@ private const val LIMITE_TEXTO_IMPORTE = 128
 private data class BorradorInversion(
     val uid: String,
     val id: String,
-    val idValoracionCompra: String,
-    val idValoracionActual: String,
     val nombre: String,
     val tipo: TipoActivo?,
     val fechaCompra: LocalDate,
@@ -102,8 +100,6 @@ class InversionesViewModel internal constructor(
     private var trabajoCarga: Job? = null
     private var trabajoGuardado: Job? = null
     private var idBorrador = UUID.randomUUID().toString()
-    private var idValoracionCompraBorrador = UUID.randomUUID().toString()
-    private var idValoracionActualBorrador = UUID.randomUUID().toString()
 
     fun cargarSiHaceFalta(uid: String) {
         if (uid == uidActual && _estado.value.carga !is CargaInversiones.Error) return
@@ -114,8 +110,6 @@ class InversionesViewModel internal constructor(
             val borrador = estadoGuardado.get<BorradorInversion>(BORRADOR_INVERSION)?.takeIf { it.uid == uid }
             if (borrador == null) estadoGuardado.remove<BorradorInversion>(BORRADOR_INVERSION)
             idBorrador = borrador?.id ?: UUID.randomUUID().toString()
-            idValoracionCompraBorrador = borrador?.idValoracionCompra ?: UUID.randomUUID().toString()
-            idValoracionActualBorrador = borrador?.idValoracionActual ?: UUID.randomUUID().toString()
             _estado.value = InversionesUiState(borrador?.formulario() ?: formularioVacio())
         }
         actualizarCarga(CargaInversiones.Cargando)
@@ -194,7 +188,7 @@ class InversionesViewModel internal constructor(
                 val valoraciones = buildList {
                     add(
                         Valoracion(
-                            id = idValoracionCompraBorrador,
+                            id = validacion.fechaCompra.toEpochDay().toString(),
                             fecha = validacion.fechaCompra,
                             centimos = validacion.importeCompraCentimos
                         )
@@ -202,7 +196,7 @@ class InversionesViewModel internal constructor(
                     validacion.valoracionActual?.let { (fechaVal, centimosVal) ->
                         add(
                             Valoracion(
-                                id = idValoracionActualBorrador,
+                                id = fechaVal.toEpochDay().toString(),
                                 fecha = fechaVal,
                                 centimos = centimosVal
                             )
@@ -229,10 +223,9 @@ class InversionesViewModel internal constructor(
                     try {
                         val confirmada = repositorio.crear(uid, inversion)
                         idBorrador = UUID.randomUUID().toString()
-                        idValoracionCompraBorrador = UUID.randomUUID().toString()
-                        idValoracionActualBorrador = UUID.randomUUID().toString()
 
-                        val siguienteFormulario = if (confirmada.id == inversion.id) {
+                        val coincideConEnviada = coincideConEnviada(confirmada, inversion)
+                        val siguienteFormulario = if (coincideConEnviada) {
                             estadoGuardado.remove<BorradorInversion>(BORRADOR_INVERSION)
                             formularioVacio()
                         } else {
@@ -243,11 +236,10 @@ class InversionesViewModel internal constructor(
                             )
                         }
 
+                        val listaActualizada = carga.inversiones.filterNot { it.id == confirmada.id } + confirmada
                         _estado.value = InversionesUiState(
                             formulario = siguienteFormulario,
-                            carga = CargaInversiones.Cargada(
-                                carga.inversiones.filterNot { it.id == confirmada.id } + confirmada
-                            ),
+                            carga = CargaInversiones.Cargada(listaActualizada),
                             confirmada = confirmada
                         )
                     } catch (e: ErrorRemoto) {
@@ -258,6 +250,22 @@ class InversionesViewModel internal constructor(
                 }
             }
         }
+    }
+
+    private fun coincideConEnviada(confirmada: Inversion, enviada: Inversion): Boolean {
+        val valoracionesConfirmadas = confirmada.valoraciones
+            .map { it.fecha to it.centimos }
+            .sortedBy { it.first }
+        val valoracionesEnviadas = enviada.valoraciones
+            .map { it.fecha to it.centimos }
+            .sortedBy { it.first }
+        return confirmada.id == enviada.id &&
+            confirmada.nombre == enviada.nombre &&
+            confirmada.tipo == enviada.tipo &&
+            confirmada.fechaCompra == enviada.fechaCompra &&
+            confirmada.importeCompraCentimos == enviada.importeCompraCentimos &&
+            confirmada.ticker == enviada.ticker &&
+            valoracionesConfirmadas == valoracionesEnviadas
     }
 
     private fun formularioVacio(): FormularioInversion {
@@ -280,8 +288,6 @@ class InversionesViewModel internal constructor(
         estadoGuardado[BORRADOR_INVERSION] = BorradorInversion(
             uid = uid,
             id = idBorrador,
-            idValoracionCompra = idValoracionCompraBorrador,
-            idValoracionActual = idValoracionActualBorrador,
             nombre = formulario.nombre.take(LIMITE_NOMBRE_INVERSION + 1),
             tipo = formulario.tipo,
             fechaCompra = formulario.fechaCompra,

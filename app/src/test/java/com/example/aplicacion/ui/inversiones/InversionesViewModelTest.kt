@@ -1,6 +1,7 @@
-﻿package com.example.aplicacion.ui.inversiones
+package com.example.aplicacion.ui.inversiones
 
 import androidx.lifecycle.SavedStateHandle
+import com.example.aplicacion.data.repository.ErrorRemoto
 import com.example.aplicacion.domain.inversiones.Inversion
 import com.example.aplicacion.domain.inversiones.InversionesRepository
 import com.example.aplicacion.domain.inversiones.TipoActivo
@@ -70,6 +71,40 @@ class InversionesViewModelTest {
     }
 
     @Test
+    fun conservaElBorradorSiElReintentoDevuelveLaVersionAnteriorGuardadaTrasTimeout() = runTest(dispatcher) {
+        val repoFalso = FakeInversionesRepository(simularTimeoutQueGuardaEnSegundoPlano = true)
+        val viewModel = InversionesViewModel(repoFalso, SavedStateHandle()) { hoy }
+
+        viewModel.cargarSiHaceFalta("uid-1")
+        advanceUntilIdle()
+
+        viewModel.cambiarNombre("ETF S&P 500")
+        viewModel.cambiarTipo(TipoActivo.FONDOS)
+        viewModel.cambiarFechaCompra(LocalDate.of(2026, 4, 1))
+        viewModel.cambiarImporteCompra("2000,00")
+
+        // Primer intento falla por timeout, pero en servidor se acaba guardando
+        viewModel.guardar("uid-1")
+        advanceUntilIdle()
+        assertNotNull(viewModel.estado.value.formulario.errorGuardado)
+
+        // El usuario edita el formulario antes de reintentar
+        viewModel.cambiarNombre("ETF MSCI World")
+        viewModel.cambiarImporteCompra("2500,00")
+
+        // Al reintentar, el repo devuelve la versión del primer intento con el mismo ID
+        viewModel.guardar("uid-1")
+        advanceUntilIdle()
+
+        val estado = viewModel.estado.value
+        assertEquals("ETF S&P 500", estado.confirmada?.nombre)
+        // No se borra el borrador editado y se avisa al usuario
+        assertEquals("ETF MSCI World", estado.formulario.nombre)
+        assertEquals("2500,00", estado.formulario.importeCompra)
+        assertNotNull(estado.formulario.errorGuardado)
+    }
+
+    @Test
     fun limpiaElTickerSiSeCambiaDeAccionesAOtroTipo() = runTest(dispatcher) {
         val viewModel = InversionesViewModel(FakeInversionesRepository(), SavedStateHandle()) { hoy }
         viewModel.cargarSiHaceFalta("uid-1")
@@ -100,7 +135,9 @@ class InversionesViewModelTest {
         assertEquals(0, repoFalso.creadas.size)
     }
 
-    private class FakeInversionesRepository : InversionesRepository {
+    private class FakeInversionesRepository(
+        private var simularTimeoutQueGuardaEnSegundoPlano: Boolean = false
+    ) : InversionesRepository {
         val creadas = mutableListOf<Inversion>()
 
         override suspend fun cargar(uid: String): List<Inversion> = creadas.toList()
@@ -112,6 +149,10 @@ class InversionesViewModelTest {
                 valoraciones = inversion.valoraciones.sortedWith(compareBy<Valoracion> { it.fecha }.thenBy { it.id })
             )
             creadas.add(normalizada)
+            if (simularTimeoutQueGuardaEnSegundoPlano) {
+                simularTimeoutQueGuardaEnSegundoPlano = false
+                throw ErrorRemoto("Tiempo de espera agotado.")
+            }
             return normalizada
         }
     }

@@ -47,8 +47,9 @@ service cloud.firestore {
         && exists(saldo) && datos.dia >= get(saldo).data.dia;
     }
 
-    function inversionValida(id) {
+    function inversionValida(uid, id) {
       let datos = request.resource.data;
+      let valInicial = /databases/$(database)/documents/usuarios/$(uid)/inversiones/$(id)/valoraciones/$(string(datos.fechaCompraDia));
       return esUuid(id)
         && datos.keys().hasOnly(['nombre', 'tipo', 'fechaCompraDia', 'importeCompraCentimos', 'ticker', 'descontarEfectivo'])
         && datos.nombre is string
@@ -58,16 +59,19 @@ service cloud.firestore {
         && hastaHoy(datos.fechaCompraDia)
         && datos.importeCompraCentimos is int && datos.importeCompraCentimos > 0
         && datos.descontarEfectivo == false
-        && (!('ticker' in datos) || (datos.tipo == 'ACCIONES' && datos.ticker is string && datos.ticker.trim().size() > 0 && datos.ticker.size() <= 15));
+        && (!('ticker' in datos) || (datos.tipo == 'ACCIONES' && datos.ticker is string && datos.ticker.trim().size() > 0 && datos.ticker.size() <= 15))
+        && existsAfter(valInicial)
+        && getAfter(valInicial).data.dia == datos.fechaCompraDia
+        && getAfter(valInicial).data.centimos == datos.importeCompraCentimos;
     }
 
     function valoracionValida(uid, inversionId, valoracionId) {
       let datos = request.resource.data;
       let refInversion = /databases/$(database)/documents/usuarios/$(uid)/inversiones/$(inversionId);
-      return esUuid(valoracionId)
-        && datos.keys().hasOnly(['dia', 'centimos'])
+      return datos.keys().hasOnly(['dia', 'centimos'])
         && datos.centimos is int && datos.centimos >= 0
         && hastaHoy(datos.dia)
+        && valoracionId == string(datos.dia)
         && (
           (exists(refInversion) && datos.dia >= get(refInversion).data.fechaCompraDia)
           || (existsAfter(refInversion) && datos.dia >= getAfter(refInversion).data.fechaCompraDia)
@@ -160,7 +164,7 @@ service cloud.firestore {
 
     match /usuarios/{uid}/inversiones/{inversionId} {
       allow read: if esPropietario(uid);
-      allow create: if esPropietario(uid) && inversionValida(inversionId);
+      allow create: if esPropietario(uid) && inversionValida(uid, inversionId);
 
       match /valoraciones/{valoracionId} {
         allow read: if esPropietario(uid);

@@ -1,4 +1,4 @@
-﻿package com.example.aplicacion.data.repository
+package com.example.aplicacion.data.repository
 
 import com.example.aplicacion.domain.inversiones.Inversion
 import com.example.aplicacion.domain.inversiones.InversionesRepository
@@ -29,10 +29,16 @@ class FirebaseInversionesRepository(private val firestore: FirebaseFirestore) : 
         val refInversion = coleccionInversiones(uid).document(inversion.id)
         val existente = refInversion.get(Source.SERVER).await()
         if (existente.exists()) {
-            val valoracionesExistentes = coleccionValoraciones(uid, inversion.id)
+            if (existente.metadata.hasPendingWrites()) {
+                throw ErrorRemoto("El guardado anterior sigue pendiente de confirmación en el servidor. Inténtalo de nuevo.")
+            }
+            val consultaValoraciones = coleccionValoraciones(uid, inversion.id)
                 .get(Source.SERVER)
                 .await()
-                .documents
+            if (consultaValoraciones.metadata.hasPendingWrites()) {
+                throw ErrorRemoto("El guardado anterior sigue pendiente de confirmación en el servidor. Inténtalo de nuevo.")
+            }
+            val valoracionesExistentes = consultaValoraciones.documents
                 .map(::leerValoracion)
                 .sortedBy { it.fecha }
             return@llamadaRemota leerInversion(existente, valoracionesExistentes)
@@ -50,18 +56,23 @@ class FirebaseInversionesRepository(private val firestore: FirebaseFirestore) : 
         lote.set(refInversion, datosInversion)
 
         for (valoracion in inversion.valoraciones) {
-            val refValoracion = coleccionValoraciones(uid, inversion.id).document(valoracion.id)
+            val dia = valoracion.fecha.toEpochDay()
+            val refValoracion = coleccionValoraciones(uid, inversion.id).document(dia.toString())
             lote.set(
                 refValoracion,
                 mapOf(
-                    "dia" to valoracion.fecha.toEpochDay(),
+                    "dia" to dia,
                     "centimos" to valoracion.centimos
                 )
             )
         }
 
         lote.commit().await()
-        inversion.copy(valoraciones = inversion.valoraciones.sortedBy { it.fecha })
+        inversion.copy(
+            valoraciones = inversion.valoraciones
+                .map { it.copy(id = it.fecha.toEpochDay().toString()) }
+                .sortedBy { it.fecha }
+        )
     }
 
     private fun coleccionInversiones(uid: String) =
@@ -84,9 +95,12 @@ class FirebaseInversionesRepository(private val firestore: FirebaseFirestore) : 
         )
     }
 
-    private fun leerValoracion(documento: DocumentSnapshot): Valoracion = Valoracion(
-        id = documento.id,
-        fecha = LocalDate.ofEpochDay(checkNotNull(documento.getLong("dia"))),
-        centimos = checkNotNull(documento.getLong("centimos"))
-    )
+    private fun leerValoracion(documento: DocumentSnapshot): Valoracion {
+        val dia = checkNotNull(documento.getLong("dia"))
+        return Valoracion(
+            id = dia.toString(),
+            fecha = LocalDate.ofEpochDay(dia),
+            centimos = checkNotNull(documento.getLong("centimos"))
+        )
+    }
 }

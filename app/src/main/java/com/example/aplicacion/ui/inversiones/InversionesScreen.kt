@@ -1,4 +1,4 @@
-﻿package com.example.aplicacion.ui.inversiones
+package com.example.aplicacion.ui.inversiones
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -71,7 +71,7 @@ fun InversionesScreen(
     val carga = estado.carga
     val inversionesOrdenadas = remember(carga) {
         (carga as? CargaInversiones.Cargada)?.inversiones.orEmpty()
-            .sortedByDescending { it.ultimaValoracion?.fecha ?: it.fechaCompra }
+            .sortedByDescending { it.fechaCompra }
     }
 
     if (formularioVisible) {
