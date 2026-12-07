@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -24,7 +26,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -39,17 +44,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.aplicacion.R
+import com.example.aplicacion.domain.efectivo.CategoriaMovimiento
 import com.example.aplicacion.domain.efectivo.Movimiento
+import com.example.aplicacion.domain.efectivo.filtrarMovimientos
 import com.example.aplicacion.domain.acceso.Usuario
 import com.example.aplicacion.ui.componentes.MensajeError
 import com.example.aplicacion.ui.componentes.SelectorMes
+import com.example.aplicacion.ui.componentes.etiqueta
 import com.example.aplicacion.ui.componentes.formatearEurosConSigno
 import com.example.aplicacion.ui.componentes.formatearFecha
 import com.example.aplicacion.ui.inicio.InicioUiState
@@ -70,6 +81,8 @@ fun MovimientosScreen(
     var formularioVisible by rememberSaveable { mutableStateOf(false) }
     var mesGuardado by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var confirmacionMostrada by rememberSaveable { mutableStateOf<String?>(null) }
+    // null = todas las categorías
+    var categoria by rememberSaveable { mutableStateOf<CategoriaMovimiento?>(null) }
     val lista = rememberLazyListState()
     val mes = YearMonth.parse(mesGuardado)
     val confirmado = estado.confirmado
@@ -83,10 +96,8 @@ fun MovimientosScreen(
     }
 
     val carga = estado.carga
-    val movimientosDelMes = remember(carga, mes) {
-        (carga as? CargaMovimientos.Cargada)?.movimientos.orEmpty()
-            .filter { YearMonth.from(it.fecha) == mes }
-            .sortedByDescending { it.fecha }
+    val movimientosFiltrados = remember(carga, mes, categoria) {
+        filtrarMovimientos((carga as? CargaMovimientos.Cargada)?.movimientos.orEmpty(), mes, categoria)
     }
 
     if (formularioVisible && inicio is InicioUiState.Cargado) {
@@ -147,13 +158,24 @@ fun MovimientosScreen(
                     if (confirmado != null) item {
                         Text("Movimiento guardado.", modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     }
-                    item { SelectorMes(mes) { mesGuardado = it.toString() } }
-                    if (movimientosDelMes.isEmpty()) item {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Text("No hay movimientos en este mes.", modifier = Modifier.padding(16.dp))
+                    item {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SelectorMes(mes) { mesGuardado = it.toString() }
+                            SelectorCategoria(categoria) { categoria = it }
                         }
                     }
-                    items(movimientosDelMes, key = { it.id }) { movimiento ->
+                    if (movimientosFiltrados.isEmpty()) item {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                mensajeSinMovimientos(mes, categoria),
+                                modifier = Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }
+                            )
+                        }
+                    }
+                    items(movimientosFiltrados, key = { it.id }) { movimiento ->
                         FilaMovimiento(movimiento, onClick = { onVerMovimiento(movimiento.id) })
                     }
                 }
@@ -211,6 +233,42 @@ fun DetalleMovimientoScreen(
             }
         }
     }
+}
+
+@Composable
+private fun SelectorCategoria(categoria: CategoriaMovimiento?, onCategoria: (CategoriaMovimiento?) -> Unit) {
+    var abierto by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { abierto = true }, shape = MaterialTheme.shapes.small) {
+            Text(categoria?.nombre ?: "Todas las categorías")
+            Spacer(Modifier.width(6.dp))
+            Icon(painterResource(R.drawable.ic_expandir), contentDescription = null)
+        }
+        DropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }) {
+            for (opcion in listOf(null) + CategoriaMovimiento.entries) {
+                DropdownMenuItem(
+                    modifier = Modifier.semantics { selected = opcion == categoria },
+                    text = {
+                        Text(
+                            opcion?.nombre ?: "Todas las categorías",
+                            color = if (opcion == categoria) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface
+                        )
+                    },
+                    onClick = {
+                        abierto = false
+                        onCategoria(opcion)
+                    }
+                )
+            }
+        }
+    }
+}
+
+private fun mensajeSinMovimientos(mes: YearMonth, categoria: CategoriaMovimiento?): String {
+    val periodo = mes.etiqueta()
+    return if (categoria == null) "No hay movimientos en $periodo."
+    else "No hay movimientos de ${categoria.nombre} en $periodo."
 }
 
 @Composable

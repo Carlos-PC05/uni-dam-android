@@ -29,7 +29,7 @@ import java.util.Locale
 
 private val FORMATO_MES = DateTimeFormatter.ofPattern("LLLL yyyy", Locale.forLanguageTag("es-ES"))
 
-private fun YearMonth.etiqueta() = format(FORMATO_MES).replaceFirstChar { it.titlecase() }
+internal fun YearMonth.etiqueta() = format(FORMATO_MES).replaceFirstChar { it.titlecase() }
 
 @Composable
 fun SelectorMes(mes: YearMonth, onMes: (YearMonth) -> Unit) {

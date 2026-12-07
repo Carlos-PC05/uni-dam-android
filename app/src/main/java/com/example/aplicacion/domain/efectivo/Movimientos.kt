@@ -10,6 +10,17 @@ fun fechaMovimientoValida(fecha: LocalDate, saldo: SaldoInicial, hoy: LocalDate)
     return fecha in saldo.fecha..hoy
 }
 
+/** Movimientos del mes y, si se indica, de la categoría; los más recientes primero. */
+fun filtrarMovimientos(
+    movimientos: List<Movimiento>,
+    mes: YearMonth,
+    categoria: CategoriaMovimiento?
+): List<Movimiento> {
+    return movimientos
+        .filter { YearMonth.from(it.fecha) == mes && (categoria == null || it.categoria == categoria) }
+        .sortedByDescending { it.fecha }
+}
+
 data class ResumenEfectivo(
     val efectivo: BigInteger,
     val ingresos: BigInteger,
