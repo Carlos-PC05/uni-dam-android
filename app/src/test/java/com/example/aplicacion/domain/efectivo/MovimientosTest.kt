@@ -41,4 +41,19 @@ class MovimientosTest {
         assertEquals(BigInteger("9223372036854775808"), resumen.ingresos)
         assertEquals(BigInteger("9223372036854875808"), resumen.efectivo)
     }
+
+    @Test
+    fun elFiltroCombinaMesYCategoriaYOrdenaDelMasReciente() {
+        val comidaAntigua = Movimiento("comida-1", 1_000, fecha.minusDays(5), CategoriaMovimiento.COMIDA)
+        val comidaReciente = Movimiento("comida-2", 2_000, fecha, CategoriaMovimiento.COMIDA)
+        val nomina = Movimiento("nomina", 50_000, fecha.minusDays(1), CategoriaMovimiento.INGRESO)
+        val noviembre = Movimiento("noviembre", 3_000, fecha.minusMonths(1), CategoriaMovimiento.COMIDA)
+        val movimientos = listOf(comidaAntigua, nomina, noviembre, comidaReciente)
+        val diciembre = YearMonth.from(fecha)
+
+        assertEquals(listOf(comidaReciente, nomina, comidaAntigua), filtrarMovimientos(movimientos, diciembre, null))
+        assertEquals(listOf(comidaReciente, comidaAntigua), filtrarMovimientos(movimientos, diciembre, CategoriaMovimiento.COMIDA))
+        assertEquals(emptyList<Movimiento>(), filtrarMovimientos(movimientos, diciembre, CategoriaMovimiento.SALUD))
+        assertEquals(listOf(noviembre), filtrarMovimientos(movimientos, diciembre.minusMonths(1), CategoriaMovimiento.COMIDA))
+    }
 }
