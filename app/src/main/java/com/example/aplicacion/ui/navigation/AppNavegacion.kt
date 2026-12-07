@@ -106,7 +106,7 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
         Scaffold(
             bottomBar = {
                 if (!pantallaAncha) {
-                    NavigationBar {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                         for (seccion in SECCIONES) {
                             NavigationBarItem(
                                 selected = rutaActual == seccion.ruta,
@@ -125,7 +125,10 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                     .padding(padding)
             ) {
                 if (pantallaAncha) {
-                    NavigationRail(windowInsets = WindowInsets(0, 0, 0, 0)) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        windowInsets = WindowInsets(0, 0, 0, 0)
+                    ) {
                         for (seccion in SECCIONES) {
                             NavigationRailItem(
                                 selected = rutaActual == seccion.ruta,

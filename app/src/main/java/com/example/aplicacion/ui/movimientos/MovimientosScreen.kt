@@ -25,7 +25,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -38,6 +37,7 @@ import com.example.aplicacion.ui.componentes.formatearEurosConSigno
 import com.example.aplicacion.ui.componentes.formatearFecha
 import com.example.aplicacion.ui.inicio.InicioUiState
 import java.time.YearMonth
+import com.example.aplicacion.ui.theme.colorImportePositivo
 
 @Composable
 fun MovimientosScreen(
@@ -99,12 +99,20 @@ fun MovimientosScreen(
                         ) { Text(if (formularioVisible) "Ocultar formulario" else "Registrar movimiento") }
                     }
                     if (formularioVisible) item {
-                        FormularioMovimiento(estado.formulario, inicio.saldo, viewModel) {
-                            viewModel.guardar(usuario.uid, inicio.saldo)
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp)) {
+                                FormularioMovimiento(estado.formulario, inicio.saldo, viewModel) {
+                                    viewModel.guardar(usuario.uid, inicio.saldo)
+                                }
+                            }
                         }
                     }
                     item { SelectorMes(mes) { mesGuardado = it.toString() } }
-                    if (movimientosDelMes.isEmpty()) item { Text("No hay movimientos en este mes.") }
+                    if (movimientosDelMes.isEmpty()) item {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Text("No hay movimientos en este mes.", modifier = Modifier.padding(16.dp))
+                        }
+                    }
                     items(movimientosDelMes, key = { it.id }) { movimiento ->
                         Card(onClick = { onVerMovimiento(movimiento.id) }, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -145,8 +153,15 @@ fun DetalleMovimientoScreen(
                     if (movimiento == null) {
                         Text("El movimiento no está disponible.")
                     } else {
-                        DatosMovimiento(movimiento)
-                        Text(movimiento.nota ?: "Sin nota.")
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                DatosMovimiento(movimiento)
+                                Text(movimiento.nota ?: "Sin nota.")
+                            }
+                        }
                     }
                 }
             }
@@ -164,12 +179,11 @@ private fun ErrorConsulta(mensaje: String, onReintentar: () -> Unit) {
 private fun DatosMovimiento(movimiento: Movimiento) {
     val ingreso = movimiento.categoria.esIngreso
     val centimos = movimiento.centimos.toBigInteger()
-    val verde = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFA8E6AD) else Color(0xFF176B36)
     Text(movimiento.categoria.nombre, style = MaterialTheme.typography.titleMedium)
     Text(formatearFecha(movimiento.fecha))
     Text(
         text = formatearEurosConSigno(if (ingreso) centimos else -centimos),
-        color = if (ingreso) verde else Color.Unspecified,
+        color = if (ingreso && centimos.signum() > 0) colorImportePositivo else Color.Unspecified,
         style = MaterialTheme.typography.titleMedium
     )
 }
