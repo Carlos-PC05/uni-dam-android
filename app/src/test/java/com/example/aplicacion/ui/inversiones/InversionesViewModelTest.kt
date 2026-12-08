@@ -1,4 +1,4 @@
-package com.example.aplicacion.ui.inversiones
+﻿package com.example.aplicacion.ui.inversiones
 
 import androidx.lifecycle.SavedStateHandle
 import com.example.aplicacion.data.repository.ErrorRemoto
@@ -299,7 +299,6 @@ class InversionesViewModelTest {
         assertEquals(MOTIVO_SIN_DESCUENTO, saldo.motivoSinDescuento(dia.minusDays(1)))
         assertNull(saldo.motivoSinDescuento(dia))
     }
-
     private class FakeInversionesRepository(
         private var simularTimeoutQueGuardaEnSegundoPlano: Boolean = false
     ) : InversionesRepository {
@@ -320,5 +319,16 @@ class InversionesViewModelTest {
             }
             return normalizada
         }
+
+        override suspend fun actualizar(uid: String, inversion: Inversion, idOperacion: String): Inversion {
+            val idx = creadas.indexOfFirst { it.id == inversion.id }
+            if (idx >= 0) creadas[idx] = inversion
+            return inversion
+        }
+
+        override suspend fun eliminar(uid: String, inversion: Inversion, idOperacion: String) {
+            creadas.removeAll { it.id == inversion.id }
+        }
     }
 }
+

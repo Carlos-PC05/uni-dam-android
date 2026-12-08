@@ -1,4 +1,4 @@
-rules_version = '2';
+﻿rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -47,11 +47,8 @@ service cloud.firestore {
         && exists(saldo) && datos.dia >= get(saldo).data.dia;
     }
 
-    function inversionValida(uid, id) {
-      let datos = request.resource.data;
-      let valInicial = /databases/$(database)/documents/usuarios/$(uid)/inversiones/$(id)/valoraciones/$(string(datos.fechaCompraDia));
-      return esUuid(id)
-        && datos.keys().hasOnly(['nombre', 'tipo', 'fechaCompraDia', 'importeCompraCentimos', 'ticker', 'descontarEfectivo'])
+    function camposInversionValidos(datos) {
+      return datos.keys().hasOnly(['nombre', 'tipo', 'fechaCompraDia', 'importeCompraCentimos', 'ticker', 'descontarEfectivo'])
         && datos.nombre is string
         && datos.nombre.trim().size() > 0
         && datos.nombre.size() <= 80
@@ -59,11 +56,35 @@ service cloud.firestore {
         && hastaHoy(datos.fechaCompraDia)
         && datos.importeCompraCentimos is int && datos.importeCompraCentimos > 0
         && datos.descontarEfectivo is bool
-        && (datos.descontarEfectivo == false || descuentoValido(uid, id, datos))
-        && (!('ticker' in datos) || (datos.tipo == 'ACCIONES' && datos.ticker is string && datos.ticker.trim().size() > 0 && datos.ticker.size() <= 15))
-        && existsAfter(valInicial)
+        && (!('ticker' in datos) || (datos.tipo == 'ACCIONES' && datos.ticker is string && datos.ticker.trim().size() > 0 && datos.ticker.size() <= 15));
+    }
+
+    function valoracionInicialCoherente(uid, id, datos) {
+      let valInicial = /databases/$(database)/documents/usuarios/$(uid)/inversiones/$(id)/valoraciones/$(string(datos.fechaCompraDia));
+      return existsAfter(valInicial)
         && getAfter(valInicial).data.dia == datos.fechaCompraDia
         && getAfter(valInicial).data.centimos == datos.importeCompraCentimos;
+    }
+
+    function inversionValida(uid, id) {
+      let datos = request.resource.data;
+      return esUuid(id)
+        && camposInversionValidos(datos)
+        && (datos.descontarEfectivo == false || descuentoValido(uid, id, datos))
+        && valoracionInicialCoherente(uid, id, datos);
+    }
+
+    function inversionActualizadaValida(uid, id) {
+      let datos = request.resource.data;
+      let saldo = /databases/$(database)/documents/usuarios/$(uid)/efectivo/saldoInicial;
+      let descuentoAntes = resource.data.get('descontarEfectivo', false) ? resource.data.importeCompraCentimos : 0;
+      let descuentoDespues = datos.descontarEfectivo ? datos.importeCompraCentimos : 0;
+      let delta = descuentoDespues - descuentoAntes;
+      return esUuid(id)
+        && camposInversionValidos(datos)
+        && valoracionInicialCoherente(uid, id, datos)
+        && (!datos.descontarEfectivo || (exists(saldo) && datos.fechaCompraDia >= get(saldo).data.dia))
+        && (delta == 0 || ajusteDescuentoValido(uid, delta));
     }
 
     function valoracionValida(uid, inversionId, valoracionId) {
@@ -99,6 +120,10 @@ service cloud.firestore {
       return /databases/$(database)/documents/usuarios/$(uid)/ajustes/$(id);
     }
 
+    function rutaComprobanteInversion(uid, id) {
+      return /databases/$(database)/documents/usuarios/$(uid)/operacionesInversion/$(id);
+    }
+
     // Cambiar la suma de ajustes exige crear a la vez el comprobante NUEVO de ultimoAjuste:
     // un ajuste ya aplicado no puede volver a sumarse, aunque después haya habido otros
     function rutaInversion(uid, id) {
@@ -120,31 +145,48 @@ service cloud.firestore {
           == descuentosAntes(uid) + datos.importeCompraCentimos;
     }
 
+    // Corregir o eliminar una inversión descontada: sube la versión, ajusta descuentos en delta
+    // y crea el comprobante nuevo de ultimaOperacionInversion en la misma operación
+    function ajusteDescuentoValido(uid, delta) {
+      let opId = getAfter(rutaEstado(uid)).data.get('ultimaOperacionInversion', '');
+      return subeVersion(uid)
+        && esUuid(opId)
+        && !exists(rutaComprobanteInversion(uid, opId))
+        && existsAfter(rutaComprobanteInversion(uid, opId))
+        && getAfter(rutaEstado(uid)).data.get('descuentos', 0)
+          == descuentosAntes(uid) + delta;
+    }
+
     // Cambiar la suma de ajustes exige crear a la vez el comprobante NUEVO de ultimoAjuste;
     // cambiar la de descuentos, crear a la vez la compra NUEVA de ultimaCompra con descuento
+    // o el comprobante NUEVO de ultimaOperacionInversion
     function estadoValido(uid) {
       let datos = request.resource.data;
       let antes = resource == null ? 0 : resource.data.version;
       let ajustesAntes = resource == null ? 0 : resource.data.ajustes;
       let descuentos = datos.get('descuentos', 0);
       let descuentosPrevios = resource == null ? 0 : resource.data.get('descuentos', 0);
-      return datos.keys().hasOnly(['version', 'ajustes', 'ultimoAjuste', 'descuentos', 'ultimaCompra'])
+      let esNuevaCompra = 'ultimaCompra' in datos
+        && !exists(rutaInversion(uid, datos.ultimaCompra))
+        && existsAfter(rutaInversion(uid, datos.ultimaCompra))
+        && getAfter(rutaInversion(uid, datos.ultimaCompra)).data.descontarEfectivo == true;
+      let esOperacionInversion = 'ultimaOperacionInversion' in datos
+        && !exists(rutaComprobanteInversion(uid, datos.ultimaOperacionInversion))
+        && existsAfter(rutaComprobanteInversion(uid, datos.ultimaOperacionInversion));
+      return datos.keys().hasOnly(['version', 'ajustes', 'ultimoAjuste', 'descuentos', 'ultimaCompra', 'ultimaOperacionInversion'])
         && datos.keys().hasAll(['version', 'ajustes'])
         && datos.version is int && datos.version == antes + 1
         && datos.ajustes is int
-        && descuentos is int
+        && descuentos is int && descuentos >= 0
         && (!('ultimoAjuste' in datos)
           || datos.ultimoAjuste.matches('[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'))
         && (!('ultimaCompra' in datos) || esUuid(datos.ultimaCompra))
+        && (!('ultimaOperacionInversion' in datos) || esUuid(datos.ultimaOperacionInversion))
         && (datos.ajustes == ajustesAntes
           || ('ultimoAjuste' in datos
             && !exists(rutaComprobante(uid, datos.ultimoAjuste))
             && existsAfter(rutaComprobante(uid, datos.ultimoAjuste))))
-        && (descuentos == descuentosPrevios
-          || ('ultimaCompra' in datos
-            && !exists(rutaInversion(uid, datos.ultimaCompra))
-            && existsAfter(rutaInversion(uid, datos.ultimaCompra))
-            && getAfter(rutaInversion(uid, datos.ultimaCompra)).data.descontarEfectivo == true));
+        && (descuentos == descuentosPrevios || esNuevaCompra || esOperacionInversion);
     }
 
     // Corregir el saldo inicial: solo cambia el importe, nunca la fecha
@@ -186,6 +228,17 @@ service cloud.firestore {
         && request.resource.data.version == getAfter(rutaEstado(uid)).data.version;
     }
 
+    // COMPROBANTE DE EDICIÓN/ELIMINACIÓN DE INVERSIÓN CON EFECTO EN EFECTIVO
+    match /usuarios/{uid}/operacionesInversion/{id} {
+      allow get: if esPropietario(uid);
+      allow create: if esPropietario(uid)
+        && esUuid(id)
+        && request.resource.data.keys().hasOnly(['version'])
+        && subeVersion(uid)
+        && getAfter(rutaEstado(uid)).data.get('ultimaOperacionInversion', '') == id
+        && request.resource.data.version == getAfter(rutaEstado(uid)).data.version;
+    }
+
     match /usuarios/{uid}/movimientos/{id} {
       allow read: if esPropietario(uid);
       // Editar exige las mismas validaciones que crear sobre el documento resultante
@@ -196,10 +249,28 @@ service cloud.firestore {
     match /usuarios/{uid}/inversiones/{inversionId} {
       allow read: if esPropietario(uid);
       allow create: if esPropietario(uid) && inversionValida(uid, inversionId);
+      allow update: if esPropietario(uid) && inversionActualizadaValida(uid, inversionId);
+      allow delete: if esPropietario(uid)
+        && (!resource.data.get('descontarEfectivo', false)
+          || ajusteDescuentoValido(uid, -resource.data.importeCompraCentimos));
 
       match /valoraciones/{valoracionId} {
         allow read: if esPropietario(uid);
         allow create: if esPropietario(uid) && valoracionValida(uid, inversionId, valoracionId);
+        allow update: if esPropietario(uid)
+          && valoracionValida(uid, inversionId, valoracionId)
+          && existsAfter(rutaInversion(uid, inversionId))
+          && valoracionId == string(getAfter(rutaInversion(uid, inversionId)).data.fechaCompraDia)
+          && request.resource.data.centimos == getAfter(rutaInversion(uid, inversionId)).data.importeCompraCentimos;
+        allow delete: if esPropietario(uid)
+          && exists(rutaInversion(uid, inversionId))
+          && (
+            !existsAfter(rutaInversion(uid, inversionId))
+            || (
+              valoracionId == string(get(rutaInversion(uid, inversionId)).data.fechaCompraDia)
+              && getAfter(rutaInversion(uid, inversionId)).data.fechaCompraDia != get(rutaInversion(uid, inversionId)).data.fechaCompraDia
+            )
+          );
       }
     }
   }

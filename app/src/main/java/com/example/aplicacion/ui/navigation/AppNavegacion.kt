@@ -255,12 +255,19 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                         arguments = listOf(navArgument(Rutas.ID_INVERSION) { type = NavType.StringType })
                     ) { entrada ->
                         val inicio = remember(entrada) { navController.getBackStackEntry(Rutas.INICIO) }
+                        val inicioVm: InicioViewModel = hiltViewModel(inicio)
+                        val estadoInicio by inicioVm.estado.collectAsStateWithLifecycle()
+                        LaunchedEffect(usuario.uid, inicioVm) { inicioVm.cargarSiHaceFalta(usuario.uid) }
                         val id = entrada.arguments?.getString(Rutas.ID_INVERSION).orEmpty()
                         ConDatosInversiones(inicio, usuario) { inversiones, inversionesVm ->
                             DetalleInversionScreen(
-                                carga = inversiones.carga,
+                                usuario = usuario,
+                                estado = inversiones,
+                                viewModel = inversionesVm,
+                                saldo = estadoInicio.saldoParaDescuento(),
                                 id = id,
-                                onReintentar = { inversionesVm.cargarSiHaceFalta(usuario.uid) },
+                                onReintentarSaldo = { inicioVm.reintentar(usuario.uid) },
+                                onEfectivoCambiado = { inicioVm.recargarTotales(usuario.uid) },
                                 onVolver = { navController.popBackStack() }
                             )
                         }

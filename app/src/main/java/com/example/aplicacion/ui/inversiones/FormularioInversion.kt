@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -31,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.aplicacion.domain.inversiones.TipoActivo
@@ -51,6 +53,42 @@ fun FormularioInversion(
     onReintentarSaldo: () -> Unit,
     onGuardar: () -> Unit
 ) {
+    FormularioInversion(
+        estado = estado,
+        saldo = saldo,
+        onNombre = viewModel::cambiarNombre,
+        onTipo = viewModel::cambiarTipo,
+        onTicker = viewModel::cambiarTicker,
+        onFechaCompra = viewModel::cambiarFechaCompra,
+        onImporteCompra = viewModel::cambiarImporteCompra,
+        onIncluirValoracionActual = viewModel::cambiarIncluirValoracionActual,
+        onImporteActual = viewModel::cambiarImporteActual,
+        onFechaActual = viewModel::cambiarFechaActual,
+        onDescontarEfectivo = viewModel::cambiarDescontarEfectivo,
+        onReintentarSaldo = onReintentarSaldo,
+        onGuardar = onGuardar
+    )
+}
+
+@Composable
+fun FormularioInversion(
+    estado: FormularioInversion,
+    saldo: SaldoParaDescuento,
+    onNombre: (String) -> Unit,
+    onTipo: (TipoActivo) -> Unit,
+    onTicker: (String) -> Unit,
+    onFechaCompra: (LocalDate) -> Unit,
+    onImporteCompra: (String) -> Unit,
+    onDescontarEfectivo: (Boolean) -> Unit,
+    onReintentarSaldo: () -> Unit,
+    onIncluirValoracionActual: (Boolean) -> Unit = {},
+    onImporteActual: (String) -> Unit = {},
+    onFechaActual: (LocalDate) -> Unit = {},
+    mostrarValoracionActual: Boolean = true,
+    avisoValoracionInicial: String? = null,
+    textoBoton: String = "Guardar inversión",
+    onGuardar: () -> Unit
+) {
     var tiposAbiertos by remember { mutableStateOf(false) }
     var calendarioCompraAbierto by rememberSaveable { mutableStateOf(false) }
     var calendarioActualAbierto by rememberSaveable { mutableStateOf(false) }
@@ -60,7 +98,7 @@ fun FormularioInversion(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         CampoTexto(
             valor = estado.nombre,
-            onCambio = viewModel::cambiarNombre,
+            onCambio = onNombre,
             etiqueta = "Nombre de la inversión",
             error = estado.errorNombre,
             habilitado = habilitado
@@ -80,7 +118,7 @@ fun FormularioInversion(
                     DropdownMenuItem(
                         text = { Text(tipo.nombre) },
                         onClick = {
-                            viewModel.cambiarTipo(tipo)
+                            onTipo(tipo)
                             tiposAbiertos = false
                         }
                     )
@@ -92,7 +130,7 @@ fun FormularioInversion(
         if (estado.tipo == TipoActivo.ACCIONES) {
             CampoTexto(
                 valor = estado.ticker,
-                onCambio = viewModel::cambiarTicker,
+                onCambio = onTicker,
                 etiqueta = "Ticker (opcional, ej. AAPL)",
                 error = estado.errorTicker,
                 habilitado = habilitado
@@ -114,68 +152,84 @@ fun FormularioInversion(
                 minFecha = LocalDate.of(1970, 1, 1),
                 maxFecha = hoy,
                 onCerrar = { calendarioCompraAbierto = false },
-                onElegir = viewModel::cambiarFechaCompra
+                onElegir = onFechaCompra
             )
         }
 
         CampoTexto(
             valor = estado.importeCompra,
-            onCambio = viewModel::cambiarImporteCompra,
+            onCambio = onImporteCompra,
             etiqueta = "Importe total de compra (€)",
             error = estado.errorImporteCompra,
             habilitado = habilitado,
             tipoTeclado = KeyboardType.Decimal
         )
 
-        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .toggleable(
-                    value = estado.incluirValoracionActual,
-                    enabled = habilitado,
-                    role = Role.Checkbox,
-                    onValueChange = viewModel::cambiarIncluirValoracionActual
+        if (avisoValoracionInicial != null) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+            ) {
+                Text(
+                    text = avisoValoracionInicial,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(12.dp)
                 )
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Checkbox(checked = estado.incluirValoracionActual, onCheckedChange = null, enabled = habilitado)
-            Text(
-                "Añadir valoración actual distinta de la compra",
-                style = MaterialTheme.typography.bodyMedium
-            )
+            }
         }
 
-        if (estado.incluirValoracionActual) {
-            CampoTexto(
-                valor = estado.importeActual,
-                onCambio = viewModel::cambiarImporteActual,
-                etiqueta = "Valoración actual (€)",
-                error = estado.errorImporteActual,
-                habilitado = habilitado,
-                tipoTeclado = KeyboardType.Decimal
-            )
+        if (mostrarValoracionActual) {
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
-            OutlinedButton(
-                enabled = habilitado,
-                onClick = { calendarioActualAbierto = true },
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.small
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = estado.incluirValoracionActual,
+                        enabled = habilitado,
+                        role = Role.Checkbox,
+                        onValueChange = onIncluirValoracionActual
+                    )
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Fecha de valoración actual: ${formatearFecha(estado.fechaActual)}")
-            }
-            estado.errorFechaActual?.let { MensajeError(it) }
-            if (calendarioActualAbierto) {
-                CalendarioInversion(
-                    fecha = estado.fechaActual,
-                    minFecha = estado.fechaCompra,
-                    maxFecha = hoy,
-                    onCerrar = { calendarioActualAbierto = false },
-                    onElegir = viewModel::cambiarFechaActual
+                Checkbox(checked = estado.incluirValoracionActual, onCheckedChange = null, enabled = habilitado)
+                Text(
+                    "Añadir valoración actual distinta de la compra",
+                    style = MaterialTheme.typography.bodyMedium
                 )
+            }
+
+            if (estado.incluirValoracionActual) {
+                CampoTexto(
+                    valor = estado.importeActual,
+                    onCambio = onImporteActual,
+                    etiqueta = "Valoración actual (€)",
+                    error = estado.errorImporteActual,
+                    habilitado = habilitado,
+                    tipoTeclado = KeyboardType.Decimal
+                )
+
+                OutlinedButton(
+                    enabled = habilitado,
+                    onClick = { calendarioActualAbierto = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text("Fecha de valoración actual: ${formatearFecha(estado.fechaActual)}")
+                }
+                estado.errorFechaActual?.let { MensajeError(it) }
+                if (calendarioActualAbierto) {
+                    CalendarioInversion(
+                        fecha = estado.fechaActual,
+                        minFecha = estado.fechaCompra,
+                        maxFecha = hoy,
+                        onCerrar = { calendarioActualAbierto = false },
+                        onElegir = onFechaActual
+                    )
+                }
             }
         }
 
@@ -192,7 +246,7 @@ fun FormularioInversion(
                     value = estado.descontarEfectivo,
                     enabled = interruptorHabilitado,
                     role = Role.Switch,
-                    onValueChange = viewModel::cambiarDescontarEfectivo
+                    onValueChange = onDescontarEfectivo
                 )
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -222,7 +276,7 @@ fun FormularioInversion(
         }
 
         estado.errorGuardado?.let { MensajeError(it) }
-        BotonPrincipal(texto = "Guardar inversión", cargando = estado.guardando, onClick = onGuardar)
+        BotonPrincipal(texto = textoBoton, cargando = estado.guardando, onClick = onGuardar)
     }
 }
 

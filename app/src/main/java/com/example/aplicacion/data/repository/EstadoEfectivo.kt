@@ -1,4 +1,4 @@
-package com.example.aplicacion.data.repository
+﻿package com.example.aplicacion.data.repository
 
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
@@ -19,7 +19,9 @@ internal data class EstadoEfectivo(
     // Suma de las compras de inversiones descontadas del efectivo, en céntimos
     val descuentos: Long = 0,
     // Id de la última compra descontada: las reglas comprueban que se crea a la vez
-    val ultimaCompra: String? = null
+    val ultimaCompra: String? = null,
+    // Id de la última corrección o eliminación de inversión descontada
+    val ultimaOperacionInversion: String? = null
 )
 
 internal fun referenciaEstado(firestore: FirebaseFirestore, uid: String): DocumentReference {
@@ -35,7 +37,8 @@ internal fun leerEstado(documento: DocumentSnapshot): EstadoEfectivo {
         ultimoAjuste = documento.getString("ultimoAjuste"),
         // Los estados anteriores a la 08 no tienen descuentos
         descuentos = documento.getLong("descuentos") ?: 0,
-        ultimaCompra = documento.getString("ultimaCompra")
+        ultimaCompra = documento.getString("ultimaCompra"),
+        ultimaOperacionInversion = documento.getString("ultimaOperacionInversion")
     )
 }
 
@@ -45,6 +48,14 @@ internal fun leerEstado(documento: DocumentSnapshot): EstadoEfectivo {
 // el reintento de A ya no vería su id y volvería a aplicarse encima del ajuste de B.
 internal fun referenciaComprobante(firestore: FirebaseFirestore, uid: String, idIntento: String): DocumentReference {
     return firestore.collection("usuarios").document(uid).collection("ajustes").document(idIntento)
+}
+
+internal fun referenciaOperacionInversion(
+    firestore: FirebaseFirestore,
+    uid: String,
+    idOperacion: String
+): DocumentReference {
+    return firestore.collection("usuarios").document(uid).collection("operacionesInversion").document(idOperacion)
 }
 
 internal sealed interface DecisionAjuste {
@@ -72,6 +83,7 @@ internal fun Transaction.guardarEstado(referencia: DocumentReference, estado: Es
     estado.ultimoAjuste?.let { datos["ultimoAjuste"] = it }
     if (estado.descuentos != 0L) datos["descuentos"] = estado.descuentos
     estado.ultimaCompra?.let { datos["ultimaCompra"] = it }
+    estado.ultimaOperacionInversion?.let { datos["ultimaOperacionInversion"] = it }
     set(referencia, datos)
 }
 

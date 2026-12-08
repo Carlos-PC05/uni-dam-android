@@ -1,20 +1,26 @@
-package com.example.aplicacion.ui.inversiones
+﻿package com.example.aplicacion.ui.inversiones
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.aplicacion.data.repository.ErrorRemoto
+import com.example.aplicacion.data.repository.INVERSION_NO_EXISTE
+import com.example.aplicacion.data.repository.InversionNoEncontrada
 import com.example.aplicacion.domain.efectivo.SaldoInicial
+import com.example.aplicacion.domain.efectivo.parsearCentimos
+import com.example.aplicacion.domain.efectivo.textoImporte
 import com.example.aplicacion.domain.inversiones.Inversion
 import com.example.aplicacion.domain.inversiones.InversionesRepository
 import com.example.aplicacion.domain.inversiones.LIMITE_NOMBRE_INVERSION
 import com.example.aplicacion.domain.inversiones.LIMITE_TICKER_INVERSION
 import com.example.aplicacion.domain.inversiones.MOTIVO_SIN_DESCUENTO
 import com.example.aplicacion.domain.inversiones.MOTIVO_SIN_SALDO
+import com.example.aplicacion.domain.inversiones.ResultadoValidacionEdicion
 import com.example.aplicacion.domain.inversiones.ResultadoValidacionInversion
 import com.example.aplicacion.domain.inversiones.TipoActivo
 import com.example.aplicacion.domain.inversiones.Valoracion
 import com.example.aplicacion.domain.inversiones.puedeDescontar
+import com.example.aplicacion.domain.inversiones.validarEdicionInversion
 import com.example.aplicacion.domain.inversiones.validarNuevaInversion
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.Serializable
@@ -56,6 +62,28 @@ data class FormularioInversion(
     val errorGuardado: String? = null
 )
 
+data class EdicionInversion(
+    val id: String,
+    val original: Inversion,
+    val idOperacion: String,
+    val formulario: FormularioInversion
+) {
+    val cambiaValoracionInicial: Boolean
+        get() {
+            val importeParseado = parsearCentimos(formulario.importeCompra)
+            return formulario.fechaCompra != original.fechaCompra ||
+                (importeParseado != null && importeParseado != original.importeCompraCentimos)
+        }
+}
+
+sealed interface EliminacionInversion {
+    val id: String
+
+    data class EnCurso(override val id: String) : EliminacionInversion
+    data class Fallida(override val id: String, val mensaje: String) : EliminacionInversion
+    data class Hecha(override val id: String) : EliminacionInversion
+}
+
 /**
  * Lo que Inversiones sabe del saldo inicial para decidir si una compra puede descontarse.
  * Distingue la carga y el error de la ausencia confirmada de saldo.
@@ -81,7 +109,11 @@ fun SaldoParaDescuento.motivoSinDescuento(fechaCompra: LocalDate): String? = whe
 data class InversionesUiState(
     val formulario: FormularioInversion,
     val carga: CargaInversiones = CargaInversiones.Cargando,
-    val confirmada: Inversion? = null
+    val confirmada: Inversion? = null,
+    val edicion: EdicionInversion? = null,
+    val actualizada: Inversion? = null,
+    val eliminacion: EliminacionInversion? = null,
+    val retirada: String? = null
 )
 
 private const val BORRADOR_INVERSION = "borradorInversion"
@@ -130,13 +162,19 @@ class InversionesViewModel internal constructor(
     private var uidActual: String? = null
     private var trabajoCarga: Job? = null
     private var trabajoGuardado: Job? = null
+    private var trabajoEdicion: Job? = null
+    private var trabajoEliminacion: Job? = null
     private var idBorrador = UUID.randomUUID().toString()
+    private val operacionesEliminacion = mutableMapOf<String, String>()
 
     fun cargarSiHaceFalta(uid: String) {
         if (uid == uidActual && _estado.value.carga !is CargaInversiones.Error) return
         if (uid != uidActual) {
             trabajoCarga?.cancel()
             trabajoGuardado?.cancel()
+            trabajoEdicion?.cancel()
+            trabajoEliminacion?.cancel()
+            operacionesEliminacion.clear()
             uidActual = uid
             val borrador = estadoGuardado.get<BorradorInversion>(BORRADOR_INVERSION)?.takeIf { it.uid == uid }
             if (borrador == null) estadoGuardado.remove<BorradorInversion>(BORRADOR_INVERSION)
@@ -294,16 +332,209 @@ class InversionesViewModel internal constructor(
                         }
 
                         val listaActualizada = carga.inversiones.filterNot { it.id == confirmada.id } + confirmada
-                        _estado.value = InversionesUiState(
-                            formulario = siguienteFormulario,
-                            carga = CargaInversiones.Cargada(listaActualizada),
-                            confirmada = confirmada
-                        )
+                        _estado.update {
+                            it.copy(
+                                formulario = siguienteFormulario,
+                                carga = CargaInversiones.Cargada(listaActualizada),
+                                confirmada = confirmada
+                            )
+                        }
                     } catch (e: ErrorRemoto) {
                         _estado.update {
                             it.copy(formulario = formulario.copy(guardando = false, errorGuardado = e.mensaje))
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // EDICIÓN DE INVERSIÓN EXISTENTE
+    fun empezarEdicion(inversion: Inversion) {
+        if (uidActual == null) return
+        val actual = _estado.value
+        if (actual.edicion?.formulario?.guardando == true || actual.eliminacion is EliminacionInversion.EnCurso) return
+        _estado.value = actual.copy(
+            edicion = EdicionInversion(
+                id = inversion.id,
+                original = inversion,
+                idOperacion = UUID.randomUUID().toString(),
+                formulario = FormularioInversion(
+                    nombre = inversion.nombre,
+                    tipo = inversion.tipo,
+                    fechaCompra = inversion.fechaCompra,
+                    importeCompra = textoImporte(inversion.importeCompraCentimos),
+                    ticker = inversion.ticker.orEmpty(),
+                    fechaActual = inversion.fechaCompra,
+                    descontarEfectivo = inversion.descontarEfectivo
+                )
+            ),
+            actualizada = null,
+            eliminacion = null
+        )
+    }
+
+    fun cancelarEdicion() {
+        val actual = _estado.value
+        if (actual.edicion?.formulario?.guardando == true) return
+        _estado.value = actual.copy(edicion = null)
+    }
+
+    fun cambiarNombreEdicion(nombre: String) = editarEdicion { copy(nombre = nombre, errorNombre = null) }
+
+    fun cambiarTipoEdicion(tipo: TipoActivo) = editarEdicion {
+        copy(
+            tipo = tipo,
+            ticker = if (tipo.admiteTicker) ticker else "",
+            errorTipo = null,
+            errorTicker = null
+        )
+    }
+
+    fun cambiarFechaCompraEdicion(fecha: LocalDate) = editarEdicion {
+        copy(fechaCompra = fecha, fechaActual = fecha, errorFechaCompra = null, errorDescuento = null)
+    }
+
+    fun cambiarImporteCompraEdicion(importe: String) = editarEdicion {
+        copy(importeCompra = importe, errorImporteCompra = null)
+    }
+
+    fun cambiarTickerEdicion(ticker: String) = editarEdicion { copy(ticker = ticker, errorTicker = null) }
+
+    fun cambiarDescontarEfectivoEdicion(descontar: Boolean) = editarEdicion {
+        copy(descontarEfectivo = descontar, errorDescuento = null)
+    }
+
+    fun guardarEdicion(
+        uid: String,
+        saldo: SaldoParaDescuento = SaldoParaDescuento.Cargando,
+        onEfectivoCambiado: () -> Unit = {}
+    ) {
+        val actual = _estado.value
+        val edicion = actual.edicion ?: return
+        val carga = actual.carga as? CargaInversiones.Cargada ?: return
+        val formulario = edicion.formulario
+        if (uid != uidActual || formulario.guardando) return
+
+        val validacion = validarEdicionInversion(
+            nombre = formulario.nombre,
+            tipo = formulario.tipo,
+            fechaCompra = formulario.fechaCompra,
+            importeCompraTexto = formulario.importeCompra,
+            ticker = formulario.ticker,
+            fechaCompraOriginal = edicion.original.fechaCompra,
+            valoracionesExistentes = edicion.original.valoraciones,
+            hoy = hoy()
+        )
+        val errorDescuento = if (formulario.descontarEfectivo) saldo.motivoSinDescuento(formulario.fechaCompra) else null
+
+        when (validacion) {
+            is ResultadoValidacionEdicion.Invalida -> {
+                _estado.value = actual.copy(
+                    edicion = edicion.copy(
+                        formulario = formulario.copy(
+                            errorNombre = validacion.errorNombre,
+                            errorTipo = validacion.errorTipo,
+                            errorFechaCompra = validacion.errorFechaCompra,
+                            errorImporteCompra = validacion.errorImporteCompra,
+                            errorTicker = validacion.errorTicker,
+                            errorDescuento = errorDescuento
+                        )
+                    )
+                )
+            }
+            is ResultadoValidacionEdicion.Valida -> {
+                if (errorDescuento != null) {
+                    _estado.value = actual.copy(
+                        edicion = edicion.copy(formulario = formulario.copy(errorDescuento = errorDescuento))
+                    )
+                    return
+                }
+
+                val corregida = edicion.original.copy(
+                    nombre = validacion.nombre,
+                    tipo = validacion.tipo,
+                    fechaCompra = validacion.fechaCompra,
+                    importeCompraCentimos = validacion.importeCompraCentimos,
+                    ticker = validacion.ticker,
+                    descontarEfectivo = formulario.descontarEfectivo
+                )
+
+                _estado.value = actual.copy(
+                    edicion = edicion.copy(formulario = formulario.copy(guardando = true, errorGuardado = null)),
+                    actualizada = null
+                )
+
+                trabajoEdicion = viewModelScope.launch {
+                    try {
+                        val confirmada = repositorio.actualizar(uid, corregida, edicion.idOperacion)
+                        val descuentoAntes = if (edicion.original.descontarEfectivo) edicion.original.importeCompraCentimos else 0L
+                        val descuentoDespues = if (confirmada.descontarEfectivo) confirmada.importeCompraCentimos else 0L
+                        if (descuentoAntes != descuentoDespues) onEfectivoCambiado()
+
+                        val listaActualizada = carga.inversiones.map { if (it.id == confirmada.id) confirmada else it }
+                        _estado.update {
+                            it.copy(
+                                carga = CargaInversiones.Cargada(listaActualizada),
+                                edicion = null,
+                                actualizada = confirmada
+                            )
+                        }
+                    } catch (_: InversionNoEncontrada) {
+                        val listaActualizada = carga.inversiones.filterNot { it.id == edicion.id }
+                        _estado.update {
+                            it.copy(
+                                carga = CargaInversiones.Cargada(listaActualizada),
+                                edicion = null,
+                                retirada = edicion.id
+                            )
+                        }
+                    } catch (e: ErrorRemoto) {
+                        _estado.update {
+                            it.copy(
+                                edicion = edicion.copy(
+                                    formulario = formulario.copy(guardando = false, errorGuardado = e.mensaje)
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ELIMINACIÓN DE INVERSIÓN
+    fun eliminar(
+        uid: String,
+        id: String,
+        onEfectivoCambiado: () -> Unit = {}
+    ) {
+        val actual = _estado.value
+        val carga = actual.carga as? CargaInversiones.Cargada ?: return
+        if (uid != uidActual) return
+        if (actual.eliminacion is EliminacionInversion.EnCurso || actual.edicion?.formulario?.guardando == true) return
+        val inversion = carga.inversiones.find { it.id == id } ?: return
+
+        val idOperacion = operacionesEliminacion.getOrPut(id) { UUID.randomUUID().toString() }
+        _estado.value = actual.copy(eliminacion = EliminacionInversion.EnCurso(id), actualizada = null)
+
+        trabajoEliminacion = viewModelScope.launch {
+            try {
+                repositorio.eliminar(uid, inversion, idOperacion)
+                operacionesEliminacion.remove(id)
+                if (inversion.descontarEfectivo) onEfectivoCambiado()
+
+                val listaActualizada = carga.inversiones.filterNot { it.id == id }
+                _estado.update {
+                    it.copy(
+                        carga = CargaInversiones.Cargada(listaActualizada),
+                        edicion = it.edicion?.takeUnless { ed -> ed.id == id },
+                        eliminacion = EliminacionInversion.Hecha(id)
+                    )
+                }
+            } catch (e: ErrorRemoto) {
+                _estado.update {
+                    it.copy(eliminacion = EliminacionInversion.Fallida(id, e.mensaje))
                 }
             }
         }
@@ -340,6 +571,19 @@ class InversionesViewModel internal constructor(
         val formulario = actual.formulario.cambio()
         guardarBorrador(uid, formulario)
         _estado.value = actual.copy(formulario = formulario, confirmada = null)
+    }
+
+    private fun editarEdicion(cambio: FormularioInversion.() -> FormularioInversion) {
+        val actual = _estado.value
+        val edicion = actual.edicion ?: return
+        if (edicion.formulario.guardando) return
+        _estado.value = actual.copy(
+            // Nuevo idOperacion si el usuario cambia datos tras un fallo previo distinto
+            edicion = edicion.copy(
+                idOperacion = UUID.randomUUID().toString(),
+                formulario = edicion.formulario.cambio()
+            )
+        )
     }
 
     private fun guardarBorrador(uid: String, formulario: FormularioInversion) {
