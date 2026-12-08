@@ -27,6 +27,15 @@ class DecisionAjusteTest {
     }
 
     @Test
+    fun ajustarConservaLosDescuentosDeCompras() {
+        estado = EstadoEfectivo(version = 1, descuentos = 40000)
+
+        val decision = transaccion(versionLeida = 1, total = -5000, id = "A")
+
+        assertEquals(DecisionAjuste.Aplicar(EstadoEfectivo(2, -5000, "A", descuentos = 40000)), decision)
+    }
+
+    @Test
     fun noGuardaSiLaVersionHaCambiadoDesdeElCalculo() {
         estado = EstadoEfectivo(version = 2)
 

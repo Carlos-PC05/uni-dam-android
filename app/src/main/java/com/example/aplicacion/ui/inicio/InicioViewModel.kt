@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.aplicacion.data.repository.EfectivoRepository
 import com.example.aplicacion.data.repository.ErrorRemoto
 import com.example.aplicacion.data.repository.SaldoRepository
+import com.example.aplicacion.data.repository.TotalesEfectivo
 import com.example.aplicacion.domain.efectivo.parsearCentimos
 import com.example.aplicacion.domain.efectivo.textoImporte
 import com.example.aplicacion.domain.efectivo.validarImporte
@@ -48,6 +49,8 @@ sealed interface InicioUiState {
         val saldo: SaldoInicial,
         // Suma de ajustes en céntimos: cuenta en el efectivo, no en el flujo
         val ajustes: Long = 0,
+        // Compras de inversiones descontadas, en céntimos: restan del efectivo, no del flujo
+        val descuentos: Long = 0,
         val formulario: FormularioEfectivo? = null,
         val confirmada: OperacionEfectivo? = null
     ) : InicioUiState
@@ -98,12 +101,12 @@ class InicioViewModel internal constructor(
         trabajoCarga = viewModelScope.launch {
             try {
                 val saldo = repositorio.cargar(uid)
-                val ajustes = if (saldo == null) 0 else efectivo.cargarAjustes(uid)
+                val totales = if (saldo == null) TotalesEfectivo() else efectivo.cargarTotales(uid)
                 if (uid != uidActual) return@launch
                 _estado.value = if (saldo == null) {
                     InicioUiState.Formulario()
                 } else {
-                    InicioUiState.Cargado(saldo, ajustes)
+                    InicioUiState.Cargado(saldo, totales.ajustes, totales.descuentos)
                 }
             } catch (e: ErrorRemoto) {
                 if (uid != uidActual) return@launch
@@ -237,7 +240,7 @@ class InicioViewModel internal constructor(
                         onMovimientosConfirmados(confirmado.movimientos)
                         _estado.update {
                             (it as? InicioUiState.Cargado)
-                                ?.copy(saldo = confirmado.saldo, ajustes = confirmado.ajustes)
+                                ?.copy(saldo = confirmado.saldo, ajustes = confirmado.ajustes, descuentos = confirmado.descuentos)
                                 .confirmar(formulario.operacion) ?: it
                         }
                     }

@@ -332,6 +332,35 @@ class InicioViewModelTest {
     }
 
     @Test
+    fun alCargarMuestraLosDescuentosDeCompras() = runTest {
+        efectivo.descuentos = 40000
+        cargarConSaldo(130000)
+        advanceUntilIdle()
+
+        assertEquals(
+            InicioUiState.Cargado(SaldoInicial(130000, fechaSaldo), descuentos = 40000),
+            viewModel.estado.value
+        )
+    }
+
+    @Test
+    fun ajustarTrasUnaCompraDescontadaParteDelEfectivoConDescuento() = runTest {
+        efectivo.descuentos = 40000
+        cargarConSaldo(130000)
+        advanceUntilIdle()
+
+        // 1.300 € − 400 € de compra = 900 € calculados; el real es 850 €
+        guardarAjuste("850")
+        advanceUntilIdle()
+
+        val estado = cargado()
+        assertEquals(-5000L, estado.ajustes)
+        assertEquals(40000L, estado.descuentos)
+        val mostrado = resumirEfectivo(estado.saldo, emptyList(), YearMonth.from(hoy), estado.ajustes, estado.descuentos)
+        assertEquals(85000L.toBigInteger(), mostrado.efectivo)
+    }
+
+    @Test
     fun siOtroDispositivoCambiaLosMovimientosMuestraElImporteAjustado() = runTest {
         cargarConSaldo(90000)
         advanceUntilIdle()

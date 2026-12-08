@@ -3,6 +3,7 @@ package com.example.aplicacion.ui.inicio
 import com.example.aplicacion.data.repository.EfectivoConfirmado
 import com.example.aplicacion.data.repository.EfectivoRepository
 import com.example.aplicacion.data.repository.ErrorRemoto
+import com.example.aplicacion.data.repository.TotalesEfectivo
 import com.example.aplicacion.domain.efectivo.Movimiento
 import com.example.aplicacion.domain.efectivo.SaldoInicial
 import com.example.aplicacion.domain.efectivo.resumirEfectivo
@@ -16,6 +17,7 @@ class FakeEfectivoRepository : EfectivoRepository {
     var saldo = SaldoInicial(0, LocalDate.of(2026, 1, 1))
     var movimientos = listOf<Movimiento>()
     var ajustes = 0L
+    var descuentos = 0L
     var errorAjuste: ErrorRemoto? = null
     var esperaServidor: CompletableDeferred<Unit>? = null
     // Si es true, el ajuste se guarda pero la respuesta no llega (como una pérdida de red)
@@ -26,9 +28,9 @@ class FakeEfectivoRepository : EfectivoRepository {
     private val comprobantes = mutableSetOf<String>()
 
     // Efectivo que calcula el servidor con sus datos actuales, en céntimos
-    val efectivo: Long get() = resumirEfectivo(saldo, movimientos, YearMonth.now(), ajustes).efectivo.toLong()
+    val efectivo: Long get() = resumirEfectivo(saldo, movimientos, YearMonth.now(), ajustes, descuentos).efectivo.toLong()
 
-    override suspend fun cargarAjustes(uid: String): Long = ajustes
+    override suspend fun cargarTotales(uid: String) = TotalesEfectivo(ajustes, descuentos)
 
     override suspend fun ajustar(uid: String, real: Long, idIntento: String): EfectivoConfirmado {
         intentos += idIntento
@@ -38,6 +40,6 @@ class FakeEfectivoRepository : EfectivoRepository {
             ajustes += real - efectivo
         }
         if (perderRespuesta) throw ErrorRemoto("Sin conexión")
-        return EfectivoConfirmado(saldo, movimientos, ajustes)
+        return EfectivoConfirmado(saldo, movimientos, ajustes, descuentos)
     }
 }
