@@ -45,7 +45,10 @@ test('solo el propietario puede crear, consultar y listar sus inversiones', asyn
 
   await assertFails(updateDoc(ref, { importeCompraCentimos: 200_000 }));
   await assertFails(deleteDoc(doc(beto(), rutaInversiones, inversionId)));
-  await assertSucceeds(deleteDoc(ref));
+  const loteBorrado = writeBatch(db);
+  loteBorrado.delete(doc(db, `${rutaInversiones}/${inversionId}/valoraciones/${compra}`));
+  loteBorrado.delete(ref);
+  await assertSucceeds(loteBorrado.commit());
 });
 
 test('exige valoración inicial exacta al crear la inversión y valida sus campos', async () => {
