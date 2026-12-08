@@ -29,14 +29,18 @@ data class ResumenEfectivo(
     val flujo: BigInteger get() = ingresos - gastos
 }
 
-/** [ajustes] solo cambia el efectivo: ingresos, gastos y flujo dependen únicamente de los movimientos. */
+/**
+ * [ajustes] y [descuentos] (compras de inversiones descontadas) solo cambian el efectivo:
+ * ingresos, gastos y flujo dependen únicamente de los movimientos.
+ */
 fun resumirEfectivo(
     saldo: SaldoInicial,
     movimientos: List<Movimiento>,
     mes: YearMonth,
-    ajustes: Long = 0
+    ajustes: Long = 0,
+    descuentos: Long = 0
 ): ResumenEfectivo {
-    var efectivo = saldo.centimos.toBigInteger() + ajustes.toBigInteger()
+    var efectivo = saldo.centimos.toBigInteger() + ajustes.toBigInteger() - descuentos.toBigInteger()
     var ingresos = BigInteger.ZERO
     var gastos = BigInteger.ZERO
     for (movimiento in movimientos) {

@@ -17,8 +17,9 @@ class FirebaseEfectivoRepository(
     private val movimientos: MovimientosRepository
 ) : EfectivoRepository {
 
-    override suspend fun cargarAjustes(uid: String): Long = llamadaRemota {
-        leerEstado(referenciaEstado(firestore, uid).get(Source.SERVER).await()).ajustes
+    override suspend fun cargarTotales(uid: String): TotalesEfectivo = llamadaRemota {
+        val estado = leerEstado(referenciaEstado(firestore, uid).get(Source.SERVER).await())
+        TotalesEfectivo(estado.ajustes, estado.descuentos)
     }
 
     override suspend fun ajustar(uid: String, real: Long, idIntento: String): EfectivoConfirmado {
@@ -34,7 +35,7 @@ class FirebaseEfectivoRepository(
             // 2. Efectivo calculado justo antes de guardar (el mes no influye en el efectivo)
             val saldo = saldos.cargar(uid) ?: throw ErrorRemoto(SIN_SALDO_INICIAL)
             val lista = movimientos.cargar(uid)
-            val calculado = resumirEfectivo(saldo, lista, YearMonth.now(), leido.ajustes).efectivo
+            val calculado = resumirEfectivo(saldo, lista, YearMonth.now(), leido.ajustes, leido.descuentos).efectivo
             val total = totalAjustesTras(real, calculado, leido.ajustes) ?: throw ErrorRemoto(AJUSTE_FUERA_DE_RANGO)
 
             // 3. Solo se guarda si nadie ha cambiado el efectivo desde el paso 1; el comprobante
@@ -53,7 +54,7 @@ class FirebaseEfectivoRepository(
             }
             when (decision) {
                 // La versión no cambió entre el paso 1 y la escritura: saldo y lista son de esa versión
-                is DecisionAjuste.Aplicar -> return EfectivoConfirmado(saldo, lista, total)
+                is DecisionAjuste.Aplicar -> return EfectivoConfirmado(saldo, lista, total, leido.descuentos)
                 DecisionAjuste.YaAplicado -> return leerConfirmado(uid)
                 DecisionAjuste.VersionCambiada -> Unit
             }
@@ -69,7 +70,9 @@ class FirebaseEfectivoRepository(
             val saldo = saldos.cargar(uid) ?: throw ErrorRemoto(SIN_SALDO_INICIAL)
             val lista = movimientos.cargar(uid)
             val despues = llamadaRemota { leerEstado(referencia.get(Source.SERVER).await()) }
-            if (antes.version == despues.version) return EfectivoConfirmado(saldo, lista, despues.ajustes)
+            if (antes.version == despues.version) {
+                return EfectivoConfirmado(saldo, lista, despues.ajustes, despues.descuentos)
+            }
         }
         throw ErrorRemoto(EFECTIVO_CAMBIANDO)
     }

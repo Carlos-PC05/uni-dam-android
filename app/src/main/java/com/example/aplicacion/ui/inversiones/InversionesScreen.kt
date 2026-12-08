@@ -54,6 +54,9 @@ fun InversionesScreen(
     usuario: Usuario,
     estado: InversionesUiState,
     viewModel: InversionesViewModel,
+    saldo: SaldoParaDescuento,
+    onReintentarSaldo: () -> Unit,
+    onDescontada: () -> Unit,
     onVerInversion: (String) -> Unit
 ) {
     var formularioVisible by rememberSaveable { mutableStateOf(false) }
@@ -93,8 +96,8 @@ fun InversionesScreen(
                 enabled = !estado.formulario.guardando
             ) { Text("Volver a Inversiones") }
             Text("Registrar inversión", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-            FormularioInversion(estado.formulario, viewModel) {
-                viewModel.guardar(usuario.uid)
+            FormularioInversion(estado.formulario, viewModel, saldo, onReintentarSaldo) {
+                viewModel.guardar(usuario.uid, saldo, onDescontada)
             }
         }
         return

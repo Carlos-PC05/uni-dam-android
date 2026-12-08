@@ -57,6 +57,7 @@ import com.example.aplicacion.ui.inversiones.DetalleInversionScreen
 import com.example.aplicacion.ui.inversiones.InversionesScreen
 import com.example.aplicacion.ui.inversiones.InversionesUiState
 import com.example.aplicacion.ui.inversiones.InversionesViewModel
+import com.example.aplicacion.ui.inversiones.SaldoParaDescuento
 import com.example.aplicacion.ui.movimientos.DetalleMovimientoScreen
 import com.example.aplicacion.ui.movimientos.MovimientosScreen
 import com.example.aplicacion.ui.movimientos.MovimientosUiState
@@ -233,11 +234,18 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                     }
                     composable(Rutas.INVERSIONES) { entrada ->
                         val inicio = remember(entrada) { navController.getBackStackEntry(Rutas.INICIO) }
+                        // Inversiones necesita el saldo inicial de Inicio para saber si puede descontar
+                        val inicioVm: InicioViewModel = hiltViewModel(inicio)
+                        val estadoInicio by inicioVm.estado.collectAsStateWithLifecycle()
+                        LaunchedEffect(usuario.uid, inicioVm) { inicioVm.cargarSiHaceFalta(usuario.uid) }
                         ConDatosInversiones(inicio, usuario) { inversiones, inversionesVm ->
                             InversionesScreen(
                                 usuario = usuario,
                                 estado = inversiones,
                                 viewModel = inversionesVm,
+                                saldo = estadoInicio.saldoParaDescuento(),
+                                onReintentarSaldo = { inicioVm.reintentar(usuario.uid) },
+                                onDescontada = { inicioVm.recargarTotales(usuario.uid) },
                                 onVerInversion = { navController.navigate("${Rutas.INVERSIONES}/$it") }
                             )
                         }
@@ -296,6 +304,13 @@ private fun ConDatosInversiones(
 
     LaunchedEffect(usuario.uid, inversionesVm) { inversionesVm.cargarSiHaceFalta(usuario.uid) }
     contenido(inversiones, inversionesVm)
+}
+
+private fun InicioUiState.saldoParaDescuento(): SaldoParaDescuento = when (this) {
+    InicioUiState.Cargando -> SaldoParaDescuento.Cargando
+    is InicioUiState.ErrorCarga -> SaldoParaDescuento.Error(mensaje)
+    is InicioUiState.Formulario -> SaldoParaDescuento.SinSaldo
+    is InicioUiState.Cargado -> SaldoParaDescuento.Disponible(saldo)
 }
 
 private fun irASeccion(navController: NavHostController, ruta: String) {

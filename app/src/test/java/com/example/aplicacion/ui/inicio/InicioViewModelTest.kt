@@ -332,6 +332,35 @@ class InicioViewModelTest {
     }
 
     @Test
+    fun alCargarMuestraLosDescuentosDeCompras() = runTest {
+        efectivo.descuentos = 40000
+        cargarConSaldo(130000)
+        advanceUntilIdle()
+
+        assertEquals(
+            InicioUiState.Cargado(SaldoInicial(130000, fechaSaldo), descuentos = 40000),
+            viewModel.estado.value
+        )
+    }
+
+    @Test
+    fun ajustarTrasUnaCompraDescontadaParteDelEfectivoConDescuento() = runTest {
+        efectivo.descuentos = 40000
+        cargarConSaldo(130000)
+        advanceUntilIdle()
+
+        // 1.300 € − 400 € de compra = 900 € calculados; el real es 850 €
+        guardarAjuste("850")
+        advanceUntilIdle()
+
+        val estado = cargado()
+        assertEquals(-5000L, estado.ajustes)
+        assertEquals(40000L, estado.descuentos)
+        val mostrado = resumirEfectivo(estado.saldo, emptyList(), YearMonth.from(hoy), estado.ajustes, estado.descuentos)
+        assertEquals(85000L.toBigInteger(), mostrado.efectivo)
+    }
+
+    @Test
     fun siOtroDispositivoCambiaLosMovimientosMuestraElImporteAjustado() = runTest {
         cargarConSaldo(90000)
         advanceUntilIdle()
@@ -498,5 +527,81 @@ class InicioViewModelTest {
         assertNull(cargado().formulario)
         assertTrue(efectivo.intentos.isEmpty())
         assertEquals(0, repositorio.llamadasCorreccion)
+    }
+
+    @Test
+    fun recargarTotalesTrasUnaCompraDescontadaRestaDelEfectivo() = runTest {
+        cargarConSaldo(130000)
+        advanceUntilIdle()
+
+        // Inversiones guarda una compra de 400 € descontada y avisa a Inicio
+        efectivo.descuentos = 40000
+        viewModel.recargarTotales("ana")
+        advanceUntilIdle()
+
+        val estado = cargado()
+        assertEquals(40000L, estado.descuentos)
+        val mostrado = resumirEfectivo(estado.saldo, emptyList(), YearMonth.from(hoy), estado.ajustes, estado.descuentos)
+        assertEquals(90000L.toBigInteger(), mostrado.efectivo)
+    }
+
+    @Test
+    fun siFallaLaRecargaTrasUnaCompraAvisaYAlReintentarMuestraElEfectivoNuevo() = runTest {
+        cargarConSaldo(130000)
+        advanceUntilIdle()
+
+        // La compra de 400 € ya está guardada, pero la lectura de los totales falla
+        efectivo.descuentos = 40000
+        efectivo.errorTotales = ErrorRemoto("Sin conexión")
+        viewModel.recargarTotales("ana")
+        advanceUntilIdle()
+        assertTrue(cargado().totalesPendientes)
+        assertEquals(0L, cargado().descuentos)
+
+        // Vuelve la conexión y el usuario pulsa Actualizar
+        efectivo.errorTotales = null
+        viewModel.recargarTotales("ana")
+        advanceUntilIdle()
+
+        val estado = cargado()
+        assertFalse(estado.totalesPendientes)
+        val mostrado = resumirEfectivo(estado.saldo, emptyList(), YearMonth.from(hoy), estado.ajustes, estado.descuentos)
+        assertEquals(90000L.toBigInteger(), mostrado.efectivo)
+    }
+
+    @Test
+    fun volverAInicioReintentaLaRecargaPendiente() = runTest {
+        cargarConSaldo(130000)
+        advanceUntilIdle()
+        efectivo.descuentos = 40000
+        efectivo.errorTotales = ErrorRemoto("Sin conexión")
+        viewModel.recargarTotales("ana")
+        advanceUntilIdle()
+
+        efectivo.errorTotales = null
+        viewModel.cargarSiHaceFalta("ana")
+        advanceUntilIdle()
+
+        assertFalse(cargado().totalesPendientes)
+        assertEquals(40000L, cargado().descuentos)
+    }
+
+    @Test
+    fun unAjusteConfirmadoQuitaElAvisoDeTotalesPendientes() = runTest {
+        cargarConSaldo(130000)
+        advanceUntilIdle()
+        efectivo.descuentos = 40000
+        efectivo.errorTotales = ErrorRemoto("Sin conexión")
+        viewModel.recargarTotales("ana")
+        advanceUntilIdle()
+
+        // El ajuste trae los descuentos del servidor: 900 € calculados y 850 € reales
+        guardarAjuste("850")
+        advanceUntilIdle()
+
+        val estado = cargado()
+        assertFalse(estado.totalesPendientes)
+        assertEquals(40000L, estado.descuentos)
+        assertEquals(-5000L, estado.ajustes)
     }
 }

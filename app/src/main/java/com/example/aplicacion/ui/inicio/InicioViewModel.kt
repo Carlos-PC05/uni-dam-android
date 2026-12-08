@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.aplicacion.data.repository.EfectivoRepository
 import com.example.aplicacion.data.repository.ErrorRemoto
 import com.example.aplicacion.data.repository.SaldoRepository
+import com.example.aplicacion.data.repository.TotalesEfectivo
 import com.example.aplicacion.domain.efectivo.parsearCentimos
 import com.example.aplicacion.domain.efectivo.textoImporte
 import com.example.aplicacion.domain.efectivo.validarImporte
@@ -48,6 +49,10 @@ sealed interface InicioUiState {
         val saldo: SaldoInicial,
         // Suma de ajustes en céntimos: cuenta en el efectivo, no en el flujo
         val ajustes: Long = 0,
+        // Compras de inversiones descontadas, en céntimos: restan del efectivo, no del flujo
+        val descuentos: Long = 0,
+        // true si no se pudo releer el efectivo tras una compra descontada: se avisa y se reintenta
+        val totalesPendientes: Boolean = false,
         val formulario: FormularioEfectivo? = null,
         val confirmada: OperacionEfectivo? = null
     ) : InicioUiState
@@ -70,6 +75,7 @@ class InicioViewModel internal constructor(
     private var uidActual: String? = null
     private var trabajoCarga: Job? = null
     private var trabajoGuardado: Job? = null
+    private var trabajoTotales: Job? = null
 
     // Se conserva entre reintentos del mismo ajuste para no aplicarlo dos veces
     private var idAjuste = UUID.randomUUID().toString()
@@ -77,6 +83,8 @@ class InicioViewModel internal constructor(
     /** Carga el saldo solo si aún no se ha iniciado para [uid], evitando recargas al rotar o cambiar de pestaña. */
     fun cargarSiHaceFalta(uid: String) {
         if (uid == uidActual) {
+            // Al volver a Inicio se reintenta la lectura que quedó pendiente tras una compra
+            if ((_estado.value as? InicioUiState.Cargado)?.totalesPendientes == true) recargarTotales(uid)
             return
         }
         iniciarCarga(uid)
@@ -93,21 +101,48 @@ class InicioViewModel internal constructor(
     private fun iniciarCarga(uid: String) {
         trabajoCarga?.cancel()
         trabajoGuardado?.cancel()
+        trabajoTotales?.cancel()
         uidActual = uid
         _estado.value = InicioUiState.Cargando
         trabajoCarga = viewModelScope.launch {
             try {
                 val saldo = repositorio.cargar(uid)
-                val ajustes = if (saldo == null) 0 else efectivo.cargarAjustes(uid)
+                val totales = if (saldo == null) TotalesEfectivo() else efectivo.cargarTotales(uid)
                 if (uid != uidActual) return@launch
                 _estado.value = if (saldo == null) {
                     InicioUiState.Formulario()
                 } else {
-                    InicioUiState.Cargado(saldo, ajustes)
+                    InicioUiState.Cargado(saldo, totales.ajustes, totales.descuentos)
                 }
             } catch (e: ErrorRemoto) {
                 if (uid != uidActual) return@launch
                 _estado.value = InicioUiState.ErrorCarga(e.mensaje)
+            }
+        }
+    }
+
+    /**
+     * Vuelve a leer ajustes y descuentos del servidor tras una compra descontada en Inversiones.
+     * No pasa por Cargando. Si falla, la compra sigue guardada, pero Inicio marca el efectivo
+     * como pendiente de actualizar hasta que una nueva lectura funcione.
+     */
+    fun recargarTotales(uid: String) {
+        if (uid != uidActual || _estado.value !is InicioUiState.Cargado) return
+        trabajoTotales?.cancel()
+        trabajoTotales = viewModelScope.launch {
+            try {
+                val totales = efectivo.cargarTotales(uid)
+                if (uid != uidActual) return@launch
+                _estado.update {
+                    (it as? InicioUiState.Cargado)?.copy(
+                        ajustes = totales.ajustes,
+                        descuentos = totales.descuentos,
+                        totalesPendientes = false
+                    ) ?: it
+                }
+            } catch (e: ErrorRemoto) {
+                if (uid != uidActual) return@launch
+                _estado.update { (it as? InicioUiState.Cargado)?.copy(totalesPendientes = true) ?: it }
             }
         }
     }
@@ -237,7 +272,13 @@ class InicioViewModel internal constructor(
                         onMovimientosConfirmados(confirmado.movimientos)
                         _estado.update {
                             (it as? InicioUiState.Cargado)
-                                ?.copy(saldo = confirmado.saldo, ajustes = confirmado.ajustes)
+                                ?.copy(
+                                    saldo = confirmado.saldo,
+                                    ajustes = confirmado.ajustes,
+                                    descuentos = confirmado.descuentos,
+                                    // El ajuste trae del servidor los descuentos al día
+                                    totalesPendientes = false
+                                )
                                 .confirmar(formulario.operacion) ?: it
                         }
                     }

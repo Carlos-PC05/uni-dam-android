@@ -4,13 +4,17 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.aplicacion.data.repository.ErrorRemoto
+import com.example.aplicacion.domain.efectivo.SaldoInicial
 import com.example.aplicacion.domain.inversiones.Inversion
 import com.example.aplicacion.domain.inversiones.InversionesRepository
 import com.example.aplicacion.domain.inversiones.LIMITE_NOMBRE_INVERSION
 import com.example.aplicacion.domain.inversiones.LIMITE_TICKER_INVERSION
+import com.example.aplicacion.domain.inversiones.MOTIVO_SIN_DESCUENTO
+import com.example.aplicacion.domain.inversiones.MOTIVO_SIN_SALDO
 import com.example.aplicacion.domain.inversiones.ResultadoValidacionInversion
 import com.example.aplicacion.domain.inversiones.TipoActivo
 import com.example.aplicacion.domain.inversiones.Valoracion
+import com.example.aplicacion.domain.inversiones.puedeDescontar
 import com.example.aplicacion.domain.inversiones.validarNuevaInversion
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.Serializable
@@ -38,6 +42,8 @@ data class FormularioInversion(
     val incluirValoracionActual: Boolean = false,
     val importeActual: String = "",
     val fechaActual: LocalDate,
+    // Apagado por defecto: solo se descuenta del efectivo si el usuario lo pide
+    val descontarEfectivo: Boolean = false,
     val guardando: Boolean = false,
     val errorNombre: String? = null,
     val errorTipo: String? = null,
@@ -46,8 +52,31 @@ data class FormularioInversion(
     val errorTicker: String? = null,
     val errorImporteActual: String? = null,
     val errorFechaActual: String? = null,
+    val errorDescuento: String? = null,
     val errorGuardado: String? = null
 )
+
+/**
+ * Lo que Inversiones sabe del saldo inicial para decidir si una compra puede descontarse.
+ * Distingue la carga y el error de la ausencia confirmada de saldo.
+ */
+sealed interface SaldoParaDescuento {
+    data object Cargando : SaldoParaDescuento
+    data class Error(val mensaje: String) : SaldoParaDescuento
+    data object SinSaldo : SaldoParaDescuento
+    data class Disponible(val saldo: SaldoInicial) : SaldoParaDescuento
+}
+
+const val COMPROBANDO_SALDO = "Comprobando tu saldo inicial…"
+const val SALDO_NO_COMPROBADO = "No se pudo comprobar tu saldo inicial. Reinténtalo para poder descontar."
+
+/** Por qué no se puede descontar una compra de [fechaCompra], o null si se puede. */
+fun SaldoParaDescuento.motivoSinDescuento(fechaCompra: LocalDate): String? = when (this) {
+    SaldoParaDescuento.Cargando -> COMPROBANDO_SALDO
+    is SaldoParaDescuento.Error -> SALDO_NO_COMPROBADO
+    SaldoParaDescuento.SinSaldo -> MOTIVO_SIN_SALDO
+    is SaldoParaDescuento.Disponible -> if (puedeDescontar(fechaCompra, saldo)) null else MOTIVO_SIN_DESCUENTO
+}
 
 data class InversionesUiState(
     val formulario: FormularioInversion,
@@ -68,7 +97,8 @@ private data class BorradorInversion(
     val ticker: String,
     val incluirValoracionActual: Boolean,
     val importeActual: String,
-    val fechaActual: LocalDate
+    val fechaActual: LocalDate,
+    val descontarEfectivo: Boolean = false
 ) : Serializable {
     fun formulario() = FormularioInversion(
         nombre = nombre,
@@ -78,7 +108,8 @@ private data class BorradorInversion(
         ticker = ticker,
         incluirValoracionActual = incluirValoracionActual,
         importeActual = importeActual,
-        fechaActual = fechaActual
+        fechaActual = fechaActual,
+        descontarEfectivo = descontarEfectivo
     )
 }
 
@@ -135,7 +166,13 @@ class InversionesViewModel internal constructor(
 
     fun cambiarFechaCompra(fecha: LocalDate) = editar {
         val fechaAct = if (fechaActual.isBefore(fecha)) fecha else fechaActual
-        copy(fechaCompra = fecha, fechaActual = fechaAct, errorFechaCompra = null, errorFechaActual = null)
+        copy(
+            fechaCompra = fecha,
+            fechaActual = fechaAct,
+            errorFechaCompra = null,
+            errorFechaActual = null,
+            errorDescuento = null
+        )
     }
 
     fun cambiarImporteCompra(importe: String) = editar { copy(importeCompra = importe, errorImporteCompra = null) }
@@ -152,7 +189,19 @@ class InversionesViewModel internal constructor(
     fun cambiarImporteActual(importe: String) = editar { copy(importeActual = importe, errorImporteActual = null) }
     fun cambiarFechaActual(fecha: LocalDate) = editar { copy(fechaActual = fecha, errorFechaActual = null) }
 
-    fun guardar(uid: String) {
+    fun cambiarDescontarEfectivo(descontar: Boolean) = editar {
+        copy(descontarEfectivo = descontar, errorDescuento = null)
+    }
+
+    /**
+     * [saldo] es lo que se sabe del saldo inicial de Inicio: decide si la compra puede
+     * descontarse. [onDescontada] avisa a Inicio cuando se confirma una compra descontada.
+     */
+    fun guardar(
+        uid: String,
+        saldo: SaldoParaDescuento = SaldoParaDescuento.Cargando,
+        onDescontada: () -> Unit = {}
+    ) {
         val actual = _estado.value
         val carga = actual.carga as? CargaInversiones.Cargada ?: return
         val formulario = actual.formulario
@@ -169,6 +218,7 @@ class InversionesViewModel internal constructor(
             fechaActual = formulario.fechaActual,
             hoy = hoy()
         )
+        val errorDescuento = if (formulario.descontarEfectivo) saldo.motivoSinDescuento(formulario.fechaCompra) else null
 
         when (validacion) {
             is ResultadoValidacionInversion.Invalida -> {
@@ -180,11 +230,16 @@ class InversionesViewModel internal constructor(
                         errorImporteCompra = validacion.errorImporteCompra,
                         errorTicker = validacion.errorTicker,
                         errorImporteActual = validacion.errorImporteActual,
-                        errorFechaActual = validacion.errorFechaActual
+                        errorFechaActual = validacion.errorFechaActual,
+                        errorDescuento = errorDescuento
                     )
                 )
             }
             is ResultadoValidacionInversion.Valida -> {
+                if (errorDescuento != null) {
+                    _estado.value = actual.copy(formulario = formulario.copy(errorDescuento = errorDescuento))
+                    return
+                }
                 val valoraciones = buildList {
                     add(
                         Valoracion(
@@ -210,7 +265,7 @@ class InversionesViewModel internal constructor(
                     fechaCompra = validacion.fechaCompra,
                     importeCompraCentimos = validacion.importeCompraCentimos,
                     ticker = validacion.ticker,
-                    descontarEfectivo = false,
+                    descontarEfectivo = formulario.descontarEfectivo,
                     valoraciones = valoraciones
                 )
 
@@ -223,6 +278,8 @@ class InversionesViewModel internal constructor(
                     try {
                         val confirmada = repositorio.crear(uid, inversion)
                         idBorrador = UUID.randomUUID().toString()
+                        // Lo que cuenta es lo guardado: si un intento anterior ya descontó, también avisa
+                        if (confirmada.descontarEfectivo) onDescontada()
 
                         val coincideConEnviada = coincideConEnviada(confirmada, inversion)
                         val siguienteFormulario = if (coincideConEnviada) {
@@ -265,6 +322,7 @@ class InversionesViewModel internal constructor(
             confirmada.fechaCompra == enviada.fechaCompra &&
             confirmada.importeCompraCentimos == enviada.importeCompraCentimos &&
             confirmada.ticker == enviada.ticker &&
+            confirmada.descontarEfectivo == enviada.descontarEfectivo &&
             valoracionesConfirmadas == valoracionesEnviadas
     }
 
@@ -295,7 +353,8 @@ class InversionesViewModel internal constructor(
             ticker = formulario.ticker.take(LIMITE_TICKER_INVERSION + 1),
             incluirValoracionActual = formulario.incluirValoracionActual,
             importeActual = formulario.importeActual.take(LIMITE_TEXTO_IMPORTE),
-            fechaActual = formulario.fechaActual
+            fechaActual = formulario.fechaActual,
+            descontarEfectivo = formulario.descontarEfectivo
         )
     }
 }

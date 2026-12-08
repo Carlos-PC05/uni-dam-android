@@ -89,7 +89,11 @@ fun InicioScreen(
                     Button(onClick = onReintentarMovimientos) { Text("Reintentar") }
                 }
                 is CargaMovimientos.Cargada -> {
-                    ResumenEfectivo(estado.saldo, movimientos.movimientos, estado.ajustes, onIrAMovimientos)
+                    ResumenEfectivo(estado.saldo, movimientos.movimientos, estado.ajustes, estado.descuentos, onIrAMovimientos)
+                    if (estado.totalesPendientes) {
+                        MensajeError("El efectivo está pendiente de actualizar con tu última compra descontada.")
+                        Button(onClick = { viewModel.recargarTotales(usuario.uid) }) { Text("Actualizar") }
+                    }
                     OperacionesEfectivo(
                         estado = estado,
                         movimientos = movimientos.movimientos,
@@ -129,11 +133,14 @@ private fun ResumenEfectivo(
     saldo: SaldoInicial,
     movimientos: List<Movimiento>,
     ajustes: Long,
+    descuentos: Long,
     onIrAMovimientos: () -> Unit
 ) {
     var mesGuardado by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     val mes = YearMonth.parse(mesGuardado)
-    val resumen = remember(saldo, movimientos, mes, ajustes) { resumirEfectivo(saldo, movimientos, mes, ajustes) }
+    val resumen = remember(saldo, movimientos, mes, ajustes, descuentos) {
+        resumirEfectivo(saldo, movimientos, mes, ajustes, descuentos)
+    }
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val cambiarMes: (YearMonth) -> Unit = { mesGuardado = it.toString() }
@@ -312,8 +319,8 @@ private fun OperacionesEfectivo(
         }
         OperacionEfectivo.AJUSTAR_EFECTIVO -> {
             // El efectivo no depende del mes: cualquier mes da la misma cifra
-            val calculado = remember(estado.saldo, movimientos, estado.ajustes) {
-                resumirEfectivo(estado.saldo, movimientos, YearMonth.now(), estado.ajustes).efectivo
+            val calculado = remember(estado.saldo, movimientos, estado.ajustes, estado.descuentos) {
+                resumirEfectivo(estado.saldo, movimientos, YearMonth.now(), estado.ajustes, estado.descuentos).efectivo
             }
             Text("Ajustar efectivo", style = MaterialTheme.typography.titleLarge)
             Text("Efectivo calculado: ${formatearEuros(calculado)}")

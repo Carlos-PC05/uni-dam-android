@@ -3,17 +3,21 @@ package com.example.aplicacion.data.repository
 import com.example.aplicacion.domain.efectivo.Movimiento
 import com.example.aplicacion.domain.efectivo.SaldoInicial
 
-/** Saldo, movimientos y suma de ajustes de una misma versión del efectivo: juntos siempre cuadran. */
+/** Totales guardados del efectivo, en céntimos: no salen de los movimientos ni del saldo. */
+data class TotalesEfectivo(val ajustes: Long = 0, val descuentos: Long = 0)
+
+/** Saldo, movimientos y totales de una misma versión del efectivo: juntos siempre cuadran. */
 data class EfectivoConfirmado(
     val saldo: SaldoInicial,
     val movimientos: List<Movimiento>,
-    val ajustes: Long
+    val ajustes: Long,
+    val descuentos: Long = 0
 )
 
 interface EfectivoRepository {
 
-    // Suma de todos los ajustes guardados, en céntimos; 0 si nunca se ha ajustado
-    suspend fun cargarAjustes(uid: String): Long
+    // Suma de ajustes y de compras descontadas; ceros si nunca se han guardado
+    suspend fun cargarTotales(uid: String): TotalesEfectivo
 
     /**
      * Guarda como ajuste la diferencia entre [real] y el efectivo calculado justo antes de guardar.
