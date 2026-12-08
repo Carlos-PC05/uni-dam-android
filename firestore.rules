@@ -7,6 +7,10 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid;
     }
 
+    function esUuid(id) {
+      return id.matches('[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
+    }
+
     // PERFIL VÁLIDO
     function perfilValido() {
       let datos = request.resource.data;
@@ -34,13 +38,44 @@ service cloud.firestore {
     function movimientoValido(uid, id) {
       let datos = request.resource.data;
       let saldo = /databases/$(database)/documents/usuarios/$(uid)/efectivo/saldoInicial;
-      return id.matches('[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
+      return esUuid(id)
         && datos.keys().hasOnly(['centimos', 'dia', 'categoria', 'nota'])
         && datos.centimos is int && datos.centimos > 0
         && datos.categoria in ['INGRESO', 'OCIO', 'VIVIENDA', 'COMIDA', 'TRANSPORTE', 'SALUD', 'OTROS']
         && (!('nota' in datos) || (datos.nota is string && datos.nota.size() <= 500))
         && hastaHoy(datos.dia)
         && exists(saldo) && datos.dia >= get(saldo).data.dia;
+    }
+
+    function inversionValida(uid, id) {
+      let datos = request.resource.data;
+      let valInicial = /databases/$(database)/documents/usuarios/$(uid)/inversiones/$(id)/valoraciones/$(string(datos.fechaCompraDia));
+      return esUuid(id)
+        && datos.keys().hasOnly(['nombre', 'tipo', 'fechaCompraDia', 'importeCompraCentimos', 'ticker', 'descontarEfectivo'])
+        && datos.nombre is string
+        && datos.nombre.trim().size() > 0
+        && datos.nombre.size() <= 80
+        && datos.tipo in ['ACCIONES', 'FONDOS', 'ORO', 'INMUEBLES', 'OTROS']
+        && hastaHoy(datos.fechaCompraDia)
+        && datos.importeCompraCentimos is int && datos.importeCompraCentimos > 0
+        && datos.descontarEfectivo == false
+        && (!('ticker' in datos) || (datos.tipo == 'ACCIONES' && datos.ticker is string && datos.ticker.trim().size() > 0 && datos.ticker.size() <= 15))
+        && existsAfter(valInicial)
+        && getAfter(valInicial).data.dia == datos.fechaCompraDia
+        && getAfter(valInicial).data.centimos == datos.importeCompraCentimos;
+    }
+
+    function valoracionValida(uid, inversionId, valoracionId) {
+      let datos = request.resource.data;
+      let refInversion = /databases/$(database)/documents/usuarios/$(uid)/inversiones/$(inversionId);
+      return datos.keys().hasOnly(['dia', 'centimos'])
+        && datos.centimos is int && datos.centimos >= 0
+        && hastaHoy(datos.dia)
+        && valoracionId == string(datos.dia)
+        && (
+          (exists(refInversion) && datos.dia >= get(refInversion).data.fechaCompraDia)
+          || (existsAfter(refInversion) && datos.dia >= getAfter(refInversion).data.fechaCompraDia)
+        );
     }
 
     // VERSIÓN DEL EFECTIVO
@@ -125,6 +160,16 @@ service cloud.firestore {
       // Editar exige las mismas validaciones que crear sobre el documento resultante
       allow create, update: if esPropietario(uid) && movimientoValido(uid, id) && subeVersion(uid);
       allow delete: if esPropietario(uid) && subeVersion(uid);
+    }
+
+    match /usuarios/{uid}/inversiones/{inversionId} {
+      allow read: if esPropietario(uid);
+      allow create: if esPropietario(uid) && inversionValida(uid, inversionId);
+
+      match /valoraciones/{valoracionId} {
+        allow read: if esPropietario(uid);
+        allow create: if esPropietario(uid) && valoracionValida(uid, inversionId, valoracionId);
+      }
     }
   }
 }

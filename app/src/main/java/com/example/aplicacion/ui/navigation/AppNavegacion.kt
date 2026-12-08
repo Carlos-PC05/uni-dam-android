@@ -1,4 +1,4 @@
-package com.example.aplicacion.ui.navigation
+﻿package com.example.aplicacion.ui.navigation
 
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +53,10 @@ import com.example.aplicacion.ui.auth.RegistroScreen
 import com.example.aplicacion.ui.inicio.InicioScreen
 import com.example.aplicacion.ui.inicio.InicioUiState
 import com.example.aplicacion.ui.inicio.InicioViewModel
+import com.example.aplicacion.ui.inversiones.DetalleInversionScreen
+import com.example.aplicacion.ui.inversiones.InversionesScreen
+import com.example.aplicacion.ui.inversiones.InversionesUiState
+import com.example.aplicacion.ui.inversiones.InversionesViewModel
 import com.example.aplicacion.ui.movimientos.DetalleMovimientoScreen
 import com.example.aplicacion.ui.movimientos.MovimientosScreen
 import com.example.aplicacion.ui.movimientos.MovimientosUiState
@@ -133,6 +137,7 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
     val entradaActual by navController.currentBackStackEntryAsState()
     val rutaActual = when (val ruta = entradaActual?.destination?.route) {
         Rutas.DETALLE_MOVIMIENTO -> Rutas.MOVIMIENTOS
+        Rutas.DETALLE_INVERSION -> Rutas.INVERSIONES
         else -> ruta
     }
 
@@ -226,10 +231,31 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                             )
                         }
                     }
-                    composable(Rutas.INVERSIONES) {
-                        PendienteScreen(titulo = "Inversiones", onIrAInicio = {
-                            irASeccion(navController, Rutas.INICIO)
-                        })
+                    composable(Rutas.INVERSIONES) { entrada ->
+                        val inicio = remember(entrada) { navController.getBackStackEntry(Rutas.INICIO) }
+                        ConDatosInversiones(inicio, usuario) { inversiones, inversionesVm ->
+                            InversionesScreen(
+                                usuario = usuario,
+                                estado = inversiones,
+                                viewModel = inversionesVm,
+                                onVerInversion = { navController.navigate("${Rutas.INVERSIONES}/$it") }
+                            )
+                        }
+                    }
+                    composable(
+                        route = Rutas.DETALLE_INVERSION,
+                        arguments = listOf(navArgument(Rutas.ID_INVERSION) { type = NavType.StringType })
+                    ) { entrada ->
+                        val inicio = remember(entrada) { navController.getBackStackEntry(Rutas.INICIO) }
+                        val id = entrada.arguments?.getString(Rutas.ID_INVERSION).orEmpty()
+                        ConDatosInversiones(inicio, usuario) { inversiones, inversionesVm ->
+                            DetalleInversionScreen(
+                                carga = inversiones.carga,
+                                id = id,
+                                onReintentar = { inversionesVm.cargarSiHaceFalta(usuario.uid) },
+                                onVolver = { navController.popBackStack() }
+                            )
+                        }
                     }
                     composable(Rutas.AJUSTES) {
                         AjustesScreen(usuario = usuario, onCerrarSesion = onCerrarSesion)
@@ -257,6 +283,19 @@ private fun ConDatosEfectivo(
         if (saldoDisponible) movimientosVm.cargarSiHaceFalta(usuario.uid)
     }
     contenido(inicio, movimientos, inicioVm, movimientosVm)
+}
+
+@Composable
+private fun ConDatosInversiones(
+    entradaInicio: NavBackStackEntry,
+    usuario: Usuario,
+    contenido: @Composable (InversionesUiState, InversionesViewModel) -> Unit
+) {
+    val inversionesVm: InversionesViewModel = hiltViewModel(entradaInicio)
+    val inversiones by inversionesVm.estado.collectAsStateWithLifecycle()
+
+    LaunchedEffect(usuario.uid, inversionesVm) { inversionesVm.cargarSiHaceFalta(usuario.uid) }
+    contenido(inversiones, inversionesVm)
 }
 
 private fun irASeccion(navController: NavHostController, ruta: String) {
