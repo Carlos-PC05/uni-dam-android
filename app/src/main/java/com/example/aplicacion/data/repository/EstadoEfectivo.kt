@@ -1,4 +1,4 @@
-﻿package com.example.aplicacion.data.repository
+package com.example.aplicacion.data.repository
 
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot

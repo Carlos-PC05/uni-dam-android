@@ -1,4 +1,4 @@
-﻿package com.example.aplicacion.ui.inversiones
+package com.example.aplicacion.ui.inversiones
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box

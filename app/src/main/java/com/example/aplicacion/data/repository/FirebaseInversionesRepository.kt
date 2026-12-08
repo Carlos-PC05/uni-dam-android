@@ -1,4 +1,4 @@
-﻿package com.example.aplicacion.data.repository
+package com.example.aplicacion.data.repository
 
 import com.example.aplicacion.domain.inversiones.Inversion
 import com.example.aplicacion.domain.inversiones.InversionesRepository

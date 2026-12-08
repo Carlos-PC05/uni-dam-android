@@ -1,4 +1,4 @@
-﻿package com.example.aplicacion.ui.inversiones
+package com.example.aplicacion.ui.inversiones
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel

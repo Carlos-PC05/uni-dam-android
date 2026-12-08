@@ -1,4 +1,4 @@
-﻿package com.example.aplicacion.domain.inversiones
+package com.example.aplicacion.domain.inversiones
 
 import com.example.aplicacion.domain.efectivo.parsearCentimos
 import java.time.LocalDate

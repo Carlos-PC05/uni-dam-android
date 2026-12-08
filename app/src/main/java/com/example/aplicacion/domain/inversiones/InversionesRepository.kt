@@ -1,4 +1,4 @@
-﻿package com.example.aplicacion.domain.inversiones
+package com.example.aplicacion.domain.inversiones
 
 interface InversionesRepository {
     suspend fun cargar(uid: String): List<Inversion>

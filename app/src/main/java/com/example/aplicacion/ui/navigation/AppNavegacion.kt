@@ -1,4 +1,4 @@
-﻿package com.example.aplicacion.ui.navigation
+package com.example.aplicacion.ui.navigation
 
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
