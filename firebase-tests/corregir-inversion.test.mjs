@@ -214,9 +214,10 @@ test('rechaza cambios parciales o sin comprobante o de otro usuario', async () =
   await assertFails(sinEstado.commit());
 
   // Otro usuario no puede editar ni eliminar
+  const dbBeto = beto();
   await assertFails(
-    writeBatch(beto())
-      .delete(doc(beto(), rutaInversion('ana', compraId)))
+    writeBatch(dbBeto)
+      .delete(doc(dbBeto, rutaInversion('ana', compraId)))
       .commit()
   );
 });
