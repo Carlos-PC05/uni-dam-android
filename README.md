@@ -167,6 +167,43 @@ obligatoria, el comprobante de cada ajuste, el rechazo de un ajuste calculado co
 una versión antigua o ya aplicado y que solo el propietario puede corregir
 su saldo y ajustar su efectivo.
 
+## Demostración de T08
+
+Usa una cuenta de prueba nueva y repite los pasos 1 a 3 de la demostración de T04:
+**Inicio** muestra un efectivo de **1.300,00 €** y un flujo de **+300,00 €**.
+
+1. En **Inversiones**, pulsa **Registrar inversión**. El interruptor **Descontar del
+   saldo líquido** aparece apagado.
+2. Elige como fecha de compra el día anterior al saldo inicial: el interruptor se
+   deshabilita y explica que el saldo inicial ya refleja el efectivo de ese día.
+   Una compra anterior ya estaba pagada con dinero que no se contó en el saldo, así
+   que descontarla la restaría dos veces. Vuelve a la fecha de hoy, el mismo día
+   del saldo: el interruptor se puede encender.
+3. Registra **ETF S&P 500**, tipo **Fondos**, por **400,00 €**, con el interruptor
+   encendido, y guarda. En **Inicio**, el efectivo pasa a **900,00 €**; el flujo
+   sigue en **+300,00 €** y en **Movimientos** no aparece ningún gasto nuevo.
+4. Registra otra inversión con el interruptor apagado: el efectivo no cambia.
+5. Desconecta la red y guarda una compra con el interruptor encendido: aparece el
+   error y el formulario se conserva. Recupera la conexión y guarda otra vez: la
+   compra aparece una sola vez y el efectivo baja una sola vez.
+
+El efectivo admite quedar en negativo si la compra supera el saldo. La suma de las
+compras descontadas se guarda en `usuarios/{uid}/efectivo/estado` (`descuentos`),
+junto a la `version` y al identificador de la última compra descontada
+(`ultimaCompra`). La inversión, sus valoraciones y el descuento se guardan en una
+única transacción: o se guarda todo o no se guarda nada, y si la inversión ya
+existía se devuelve la guardada sin volver a descontar. Las reglas de Firestore
+exigen que la compra sea del día del saldo inicial o posterior, que el descuento
+sea exactamente el importe de compra de esa inversión y que suba la versión del
+efectivo.
+
+Las pruebas unitarias cubren el interruptor, el rechazo por fecha, el reintento sin
+duplicados y el efectivo de **900,00 €** con el flujo sin cambios; las del
+emulador, la compra con y sin descuento, las fechas, los guardados parciales
+rechazados (compra con descuento sin tocar el efectivo, descuento sin la compra, con
+otro importe o sin subir la versión, compra sin su valoración inicial),
+el reintento y que otra cuenta no pueda descontar.
+
 ## Integración continua
 
 Los PR hacia `main` ejecutan compilación, pruebas unitarias, Android Lint y
