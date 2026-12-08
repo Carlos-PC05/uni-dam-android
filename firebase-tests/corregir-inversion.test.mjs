@@ -17,29 +17,28 @@ const rutaInversion = (uid, id) => `usuarios/${uid}/inversiones/${id}`;
 const rutaComprobanteOp = (uid, id) => `usuarios/${uid}/operacionesInversion/${id}`;
 
 async function prepararCompraDescontada(db, { importe = 40_000, descontar = true } = {}) {
-  await setDocBatch(db, [
-    [doc(db, 'usuarios/ana/efectivo/saldoInicial'), { centimos: 150_000, dia: diaSaldo }],
-    [doc(db, rutaInversion('ana', compraId)), {
-      nombre: 'ETF Mundial',
-      tipo: 'FONDOS',
-      fechaCompraDia: diaCompra,
-      importeCompraCentimos: importe,
-      descontarEfectivo: descontar,
-    }],
-    [doc(db, `${rutaInversion('ana', compraId)}/valoraciones/${diaCompra}`), {
-      dia: diaCompra,
-      centimos: importe,
-    }],
-    [doc(db, rutaEstado('ana')), descontar
-      ? { version: 2, ajustes: 0, descuentos: importe, ultimaCompra: compraId }
-      : { version: 1, ajustes: 0 }],
-  ]);
-}
-
-function setDocBatch(db, pares) {
   const lote = writeBatch(db);
-  for (const [ref, datos] of pares) lote.set(ref, datos);
-  return lote.commit();
+  lote.set(doc(db, 'usuarios/ana/efectivo/saldoInicial'), { centimos: 150_000, dia: diaSaldo });
+  lote.set(doc(db, rutaInversion('ana', compraId)), {
+    nombre: 'ETF Mundial',
+    tipo: 'FONDOS',
+    fechaCompraDia: diaCompra,
+    importeCompraCentimos: importe,
+    descontarEfectivo: descontar,
+  });
+  lote.set(doc(db, `${rutaInversion('ana', compraId)}/valoraciones/${diaCompra}`), {
+    dia: diaCompra,
+    centimos: importe,
+  });
+  if (descontar) {
+    lote.set(doc(db, rutaEstado('ana')), {
+      version: 1,
+      ajustes: 0,
+      descuentos: importe,
+      ultimaCompra: compraId,
+    });
+  }
+  await assertSucceeds(lote.commit());
 }
 
 test('corregir importe descontado de 400 € a 500 € reduce efectivo solo 100 € y actualiza valoración inicial', async () => {
@@ -59,13 +58,13 @@ test('corregir importe descontado de 400 € a 500 € reduce efectivo solo 100 
     centimos: 50_000,
   });
   lote.set(doc(db, rutaEstado('ana')), {
-    version: 3,
+    version: 2,
     ajustes: 0,
     descuentos: 50_000,
     ultimaCompra: compraId,
     ultimaOperacionInversion: opId1,
   });
-  lote.set(doc(db, rutaComprobanteOp('ana', opId1)), { version: 3 });
+  lote.set(doc(db, rutaComprobanteOp('ana', opId1)), { version: 2 });
 
   await assertSucceeds(lote.commit());
 
@@ -87,13 +86,13 @@ test('cambiar el interruptor aplica o revierte el descuento atómicamente', asyn
     descontarEfectivo: false,
   });
   apagar.set(doc(db, rutaEstado('ana')), {
-    version: 3,
+    version: 2,
     ajustes: 0,
     descuentos: 0,
     ultimaCompra: compraId,
     ultimaOperacionInversion: opId1,
   });
-  apagar.set(doc(db, rutaComprobanteOp('ana', opId1)), { version: 3 });
+  apagar.set(doc(db, rutaComprobanteOp('ana', opId1)), { version: 2 });
   await assertSucceeds(apagar.commit());
   assert.equal((await getDoc(doc(db, rutaEstado('ana')))).data().descuentos, 0);
 
@@ -107,13 +106,13 @@ test('cambiar el interruptor aplica o revierte el descuento atómicamente', asyn
     descontarEfectivo: true,
   });
   encender.set(doc(db, rutaEstado('ana')), {
-    version: 4,
+    version: 3,
     ajustes: 0,
     descuentos: 40_000,
     ultimaCompra: compraId,
     ultimaOperacionInversion: opId2,
   });
-  encender.set(doc(db, rutaComprobanteOp('ana', opId2)), { version: 4 });
+  encender.set(doc(db, rutaComprobanteOp('ana', opId2)), { version: 3 });
   await assertSucceeds(encender.commit());
   assert.equal((await getDoc(doc(db, rutaEstado('ana')))).data().descuentos, 40_000);
 });
@@ -172,13 +171,13 @@ test('eliminar inversión descontada borra valoraciones, revierte descuento una 
   eliminar.delete(doc(db, `${rutaInversion('ana', compraId)}/valoraciones/${diaCompra}`));
   eliminar.delete(doc(db, rutaInversion('ana', compraId)));
   eliminar.set(doc(db, rutaEstado('ana')), {
-    version: 3,
+    version: 2,
     ajustes: 0,
     descuentos: 0,
     ultimaCompra: compraId,
     ultimaOperacionInversion: opId1,
   });
-  eliminar.set(doc(db, rutaComprobanteOp('ana', opId1)), { version: 3 });
+  eliminar.set(doc(db, rutaComprobanteOp('ana', opId1)), { version: 2 });
 
   await assertSucceeds(eliminar.commit());
 
@@ -188,7 +187,7 @@ test('eliminar inversión descontada borra valoraciones, revierte descuento una 
 
   // Reintentar con el mismo comprobante falla porque ya existe
   const repetir = writeBatch(db);
-  repetir.set(doc(db, rutaComprobanteOp('ana', opId1)), { version: 4 });
+  repetir.set(doc(db, rutaComprobanteOp('ana', opId1)), { version: 3 });
   await assertFails(repetir.commit());
 });
 
