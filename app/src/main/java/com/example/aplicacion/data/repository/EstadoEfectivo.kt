@@ -17,7 +17,9 @@ internal data class EstadoEfectivo(
     // Id del último ajuste: las reglas exigen crear su comprobante al cambiar la suma
     val ultimoAjuste: String? = null,
     // Suma de las compras de inversiones descontadas del efectivo, en céntimos
-    val descuentos: Long = 0
+    val descuentos: Long = 0,
+    // Id de la última compra descontada: las reglas comprueban que se crea a la vez
+    val ultimaCompra: String? = null
 )
 
 internal fun referenciaEstado(firestore: FirebaseFirestore, uid: String): DocumentReference {
@@ -32,7 +34,8 @@ internal fun leerEstado(documento: DocumentSnapshot): EstadoEfectivo {
         ajustes = checkNotNull(documento.getLong("ajustes")),
         ultimoAjuste = documento.getString("ultimoAjuste"),
         // Los estados anteriores a la 08 no tienen descuentos
-        descuentos = documento.getLong("descuentos") ?: 0
+        descuentos = documento.getLong("descuentos") ?: 0,
+        ultimaCompra = documento.getString("ultimaCompra")
     )
 }
 
@@ -68,6 +71,7 @@ internal fun Transaction.guardarEstado(referencia: DocumentReference, estado: Es
     val datos = mutableMapOf<String, Any>("version" to estado.version, "ajustes" to estado.ajustes)
     estado.ultimoAjuste?.let { datos["ultimoAjuste"] = it }
     if (estado.descuentos != 0L) datos["descuentos"] = estado.descuentos
+    estado.ultimaCompra?.let { datos["ultimaCompra"] = it }
     set(referencia, datos)
 }
 

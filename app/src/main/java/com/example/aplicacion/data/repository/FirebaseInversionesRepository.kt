@@ -27,47 +27,56 @@ class FirebaseInversionesRepository(private val firestore: FirebaseFirestore) : 
 
     override suspend fun crear(uid: String, inversion: Inversion): Inversion = llamadaRemota {
         val refInversion = coleccionInversiones(uid).document(inversion.id)
-        val existente = refInversion.get(Source.SERVER).await()
-        if (existente.exists()) {
-            if (existente.metadata.hasPendingWrites()) {
-                throw ErrorRemoto("El guardado anterior sigue pendiente de confirmación en el servidor. Inténtalo de nuevo.")
+        val refEstado = referenciaEstado(firestore, uid)
+
+        // Transacción: la inversión, su valoración inicial y el descuento se guardan juntos o nada,
+        // y solo con confirmación del servidor (sin conexión falla en vez de quedar pendiente)
+        val creada = firestore.runTransaction { transaccion ->
+            // Primero todas las lecturas
+            if (transaccion.get(refInversion).exists()) return@runTransaction false
+            val estado = if (inversion.descontarEfectivo) leerEstado(transaccion.get(refEstado)) else null
+
+            val datosInversion = mutableMapOf<String, Any>(
+                "nombre" to inversion.nombre,
+                "tipo" to inversion.tipo.name,
+                "fechaCompraDia" to inversion.fechaCompra.toEpochDay(),
+                "importeCompraCentimos" to inversion.importeCompraCentimos,
+                "descontarEfectivo" to inversion.descontarEfectivo
+            )
+            inversion.ticker?.let { datosInversion["ticker"] = it }
+            transaccion.set(refInversion, datosInversion)
+
+            for (valoracion in inversion.valoraciones) {
+                val dia = valoracion.fecha.toEpochDay()
+                val refValoracion = coleccionValoraciones(uid, inversion.id).document(dia.toString())
+                transaccion.set(refValoracion, mapOf("dia" to dia, "centimos" to valoracion.centimos))
             }
-            val consultaValoraciones = coleccionValoraciones(uid, inversion.id)
+
+            // Descontar resta la compra del efectivo una sola vez: sube la versión y los descuentos
+            if (estado != null) {
+                transaccion.guardarEstado(
+                    refEstado,
+                    estado.copy(
+                        version = estado.version + 1,
+                        descuentos = estado.descuentos + inversion.importeCompraCentimos,
+                        ultimaCompra = inversion.id
+                    )
+                )
+            }
+            true
+        }.await()
+
+        if (!creada) {
+            // Reintento de un guardado que ya se confirmó: se devuelve lo guardado sin repetir el descuento
+            val existente = refInversion.get(Source.SERVER).await()
+            val valoracionesExistentes = coleccionValoraciones(uid, inversion.id)
                 .get(Source.SERVER)
                 .await()
-            if (consultaValoraciones.metadata.hasPendingWrites()) {
-                throw ErrorRemoto("El guardado anterior sigue pendiente de confirmación en el servidor. Inténtalo de nuevo.")
-            }
-            val valoracionesExistentes = consultaValoraciones.documents
+                .documents
                 .map(::leerValoracion)
                 .sortedBy { it.fecha }
             return@llamadaRemota leerInversion(existente, valoracionesExistentes)
         }
-
-        val lote = firestore.batch()
-        val datosInversion = mutableMapOf<String, Any>(
-            "nombre" to inversion.nombre,
-            "tipo" to inversion.tipo.name,
-            "fechaCompraDia" to inversion.fechaCompra.toEpochDay(),
-            "importeCompraCentimos" to inversion.importeCompraCentimos,
-            "descontarEfectivo" to false
-        )
-        inversion.ticker?.let { datosInversion["ticker"] = it }
-        lote.set(refInversion, datosInversion)
-
-        for (valoracion in inversion.valoraciones) {
-            val dia = valoracion.fecha.toEpochDay()
-            val refValoracion = coleccionValoraciones(uid, inversion.id).document(dia.toString())
-            lote.set(
-                refValoracion,
-                mapOf(
-                    "dia" to dia,
-                    "centimos" to valoracion.centimos
-                )
-            )
-        }
-
-        lote.commit().await()
         inversion.copy(
             valoraciones = inversion.valoraciones
                 .map { it.copy(id = it.fecha.toEpochDay().toString()) }
