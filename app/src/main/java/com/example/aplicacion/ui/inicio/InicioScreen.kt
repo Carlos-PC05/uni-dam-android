@@ -90,6 +90,10 @@ fun InicioScreen(
                 }
                 is CargaMovimientos.Cargada -> {
                     ResumenEfectivo(estado.saldo, movimientos.movimientos, estado.ajustes, estado.descuentos, onIrAMovimientos)
+                    if (estado.totalesPendientes) {
+                        MensajeError("El efectivo está pendiente de actualizar con tu última compra descontada.")
+                        Button(onClick = { viewModel.recargarTotales(usuario.uid) }) { Text("Actualizar") }
+                    }
                     OperacionesEfectivo(
                         estado = estado,
                         movimientos = movimientos.movimientos,

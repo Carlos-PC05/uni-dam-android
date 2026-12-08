@@ -19,6 +19,7 @@ class FakeEfectivoRepository : EfectivoRepository {
     var ajustes = 0L
     var descuentos = 0L
     var errorAjuste: ErrorRemoto? = null
+    var errorTotales: ErrorRemoto? = null
     var esperaServidor: CompletableDeferred<Unit>? = null
     // Si es true, el ajuste se guarda pero la respuesta no llega (como una pérdida de red)
     var perderRespuesta = false
@@ -30,7 +31,10 @@ class FakeEfectivoRepository : EfectivoRepository {
     // Efectivo que calcula el servidor con sus datos actuales, en céntimos
     val efectivo: Long get() = resumirEfectivo(saldo, movimientos, YearMonth.now(), ajustes, descuentos).efectivo.toLong()
 
-    override suspend fun cargarTotales(uid: String) = TotalesEfectivo(ajustes, descuentos)
+    override suspend fun cargarTotales(uid: String): TotalesEfectivo {
+        errorTotales?.let { throw it }
+        return TotalesEfectivo(ajustes, descuentos)
+    }
 
     override suspend fun ajustar(uid: String, real: Long, idIntento: String): EfectivoConfirmado {
         intentos += idIntento

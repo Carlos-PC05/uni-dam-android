@@ -544,4 +544,64 @@ class InicioViewModelTest {
         val mostrado = resumirEfectivo(estado.saldo, emptyList(), YearMonth.from(hoy), estado.ajustes, estado.descuentos)
         assertEquals(90000L.toBigInteger(), mostrado.efectivo)
     }
+
+    @Test
+    fun siFallaLaRecargaTrasUnaCompraAvisaYAlReintentarMuestraElEfectivoNuevo() = runTest {
+        cargarConSaldo(130000)
+        advanceUntilIdle()
+
+        // La compra de 400 € ya está guardada, pero la lectura de los totales falla
+        efectivo.descuentos = 40000
+        efectivo.errorTotales = ErrorRemoto("Sin conexión")
+        viewModel.recargarTotales("ana")
+        advanceUntilIdle()
+        assertTrue(cargado().totalesPendientes)
+        assertEquals(0L, cargado().descuentos)
+
+        // Vuelve la conexión y el usuario pulsa Actualizar
+        efectivo.errorTotales = null
+        viewModel.recargarTotales("ana")
+        advanceUntilIdle()
+
+        val estado = cargado()
+        assertFalse(estado.totalesPendientes)
+        val mostrado = resumirEfectivo(estado.saldo, emptyList(), YearMonth.from(hoy), estado.ajustes, estado.descuentos)
+        assertEquals(90000L.toBigInteger(), mostrado.efectivo)
+    }
+
+    @Test
+    fun volverAInicioReintentaLaRecargaPendiente() = runTest {
+        cargarConSaldo(130000)
+        advanceUntilIdle()
+        efectivo.descuentos = 40000
+        efectivo.errorTotales = ErrorRemoto("Sin conexión")
+        viewModel.recargarTotales("ana")
+        advanceUntilIdle()
+
+        efectivo.errorTotales = null
+        viewModel.cargarSiHaceFalta("ana")
+        advanceUntilIdle()
+
+        assertFalse(cargado().totalesPendientes)
+        assertEquals(40000L, cargado().descuentos)
+    }
+
+    @Test
+    fun unAjusteConfirmadoQuitaElAvisoDeTotalesPendientes() = runTest {
+        cargarConSaldo(130000)
+        advanceUntilIdle()
+        efectivo.descuentos = 40000
+        efectivo.errorTotales = ErrorRemoto("Sin conexión")
+        viewModel.recargarTotales("ana")
+        advanceUntilIdle()
+
+        // El ajuste trae los descuentos del servidor: 900 € calculados y 850 € reales
+        guardarAjuste("850")
+        advanceUntilIdle()
+
+        val estado = cargado()
+        assertFalse(estado.totalesPendientes)
+        assertEquals(40000L, estado.descuentos)
+        assertEquals(-5000L, estado.ajustes)
+    }
 }
