@@ -17,8 +17,11 @@ const rutaInversion = (uid, id) => `usuarios/${uid}/inversiones/${id}`;
 const rutaComprobanteOp = (uid, id) => `usuarios/${uid}/operacionesInversion/${id}`;
 
 async function prepararCompraDescontada(db, { importe = 40_000, descontar = true } = {}) {
+  const loteSaldo = writeBatch(db);
+  loteSaldo.set(doc(db, 'usuarios/ana/efectivo/saldoInicial'), { centimos: 150_000, dia: diaSaldo });
+  await assertSucceeds(loteSaldo.commit());
+
   const lote = writeBatch(db);
-  lote.set(doc(db, 'usuarios/ana/efectivo/saldoInicial'), { centimos: 150_000, dia: diaSaldo });
   lote.set(doc(db, rutaInversion('ana', compraId)), {
     nombre: 'ETF Mundial',
     tipo: 'FONDOS',

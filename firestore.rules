@@ -95,8 +95,8 @@ service cloud.firestore {
         && hastaHoy(datos.dia)
         && valoracionId == string(datos.dia)
         && (
-          (exists(refInversion) && datos.dia >= get(refInversion).data.fechaCompraDia)
-          || (existsAfter(refInversion) && datos.dia >= getAfter(refInversion).data.fechaCompraDia)
+          (existsAfter(refInversion) && datos.dia >= getAfter(refInversion).data.fechaCompraDia)
+          || (!existsAfter(refInversion) && exists(refInversion) && datos.dia >= get(refInversion).data.fechaCompraDia)
         );
     }
 
