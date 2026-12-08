@@ -307,10 +307,12 @@ class InversionesViewModel internal constructor(
                     valoraciones = valoraciones
                 )
 
-                _estado.value = actual.copy(
-                    formulario = formulario.copy(guardando = true, errorGuardado = null),
-                    confirmada = null
-                )
+                _estado.update {
+                    it.copy(
+                        formulario = formulario.copy(guardando = true, errorGuardado = null),
+                        confirmada = null
+                    )
+                }
 
                 trabajoGuardado = viewModelScope.launch {
                     try {
@@ -331,9 +333,11 @@ class InversionesViewModel internal constructor(
                             )
                         }
 
-                        val listaActualizada = carga.inversiones.filterNot { it.id == confirmada.id } + confirmada
-                        _estado.update {
-                            it.copy(
+                        _estado.update { estadoVigente ->
+                            val inversionesVigentes = (estadoVigente.carga as? CargaInversiones.Cargada)?.inversiones
+                                ?: carga.inversiones
+                            val listaActualizada = inversionesVigentes.filterNot { it.id == confirmada.id } + confirmada
+                            estadoVigente.copy(
                                 formulario = siguienteFormulario,
                                 carga = CargaInversiones.Cargada(listaActualizada),
                                 confirmada = confirmada
@@ -460,10 +464,12 @@ class InversionesViewModel internal constructor(
                     descontarEfectivo = formulario.descontarEfectivo
                 )
 
-                _estado.value = actual.copy(
-                    edicion = edicion.copy(formulario = formulario.copy(guardando = true, errorGuardado = null)),
-                    actualizada = null
-                )
+                _estado.update {
+                    it.copy(
+                        edicion = edicion.copy(formulario = formulario.copy(guardando = true, errorGuardado = null)),
+                        actualizada = null
+                    )
+                }
 
                 trabajoEdicion = viewModelScope.launch {
                     try {
@@ -472,18 +478,22 @@ class InversionesViewModel internal constructor(
                         val descuentoDespues = if (confirmada.descontarEfectivo) confirmada.importeCompraCentimos else 0L
                         if (descuentoAntes != descuentoDespues) onEfectivoCambiado()
 
-                        val listaActualizada = carga.inversiones.map { if (it.id == confirmada.id) confirmada else it }
-                        _estado.update {
-                            it.copy(
+                        _estado.update { estadoVigente ->
+                            val inversionesVigentes = (estadoVigente.carga as? CargaInversiones.Cargada)?.inversiones
+                                ?: carga.inversiones
+                            val listaActualizada = inversionesVigentes.map { if (it.id == confirmada.id) confirmada else it }
+                            estadoVigente.copy(
                                 carga = CargaInversiones.Cargada(listaActualizada),
                                 edicion = null,
                                 actualizada = confirmada
                             )
                         }
                     } catch (_: InversionNoEncontrada) {
-                        val listaActualizada = carga.inversiones.filterNot { it.id == edicion.id }
-                        _estado.update {
-                            it.copy(
+                        _estado.update { estadoVigente ->
+                            val inversionesVigentes = (estadoVigente.carga as? CargaInversiones.Cargada)?.inversiones
+                                ?: carga.inversiones
+                            val listaActualizada = inversionesVigentes.filterNot { it.id == edicion.id }
+                            estadoVigente.copy(
                                 carga = CargaInversiones.Cargada(listaActualizada),
                                 edicion = null,
                                 retirada = edicion.id
@@ -516,7 +526,7 @@ class InversionesViewModel internal constructor(
         val inversion = carga.inversiones.find { it.id == id } ?: return
 
         val idOperacion = operacionesEliminacion.getOrPut(id) { UUID.randomUUID().toString() }
-        _estado.value = actual.copy(eliminacion = EliminacionInversion.EnCurso(id), actualizada = null)
+        _estado.update { it.copy(eliminacion = EliminacionInversion.EnCurso(id), actualizada = null) }
 
         trabajoEliminacion = viewModelScope.launch {
             try {
@@ -524,11 +534,13 @@ class InversionesViewModel internal constructor(
                 operacionesEliminacion.remove(id)
                 if (inversion.descontarEfectivo) onEfectivoCambiado()
 
-                val listaActualizada = carga.inversiones.filterNot { it.id == id }
-                _estado.update {
-                    it.copy(
+                _estado.update { estadoVigente ->
+                    val inversionesVigentes = (estadoVigente.carga as? CargaInversiones.Cargada)?.inversiones
+                        ?: carga.inversiones
+                    val listaActualizada = inversionesVigentes.filterNot { it.id == id }
+                    estadoVigente.copy(
                         carga = CargaInversiones.Cargada(listaActualizada),
-                        edicion = it.edicion?.takeUnless { ed -> ed.id == id },
+                        edicion = estadoVigente.edicion?.takeUnless { ed -> ed.id == id },
                         eliminacion = EliminacionInversion.Hecha(id)
                     )
                 }

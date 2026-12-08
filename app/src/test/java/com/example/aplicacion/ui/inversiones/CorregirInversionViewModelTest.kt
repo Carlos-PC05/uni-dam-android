@@ -13,6 +13,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -267,5 +268,132 @@ class CorregirInversionViewModelTest {
             if (borrada.descontarEfectivo) descuentoAcumulado -= borrada.importeCompraCentimos
             items.removeAll { it.id == inversion.id }
         }
+    }
+
+    @Test
+    fun editarMientrasSeGuardaUnAltaConservaAmbasEnLaListaVigente() = runTest {
+        val primera = inversionBase(id = "inv-1").copy(nombre = "ETF Original", descontarEfectivo = false)
+        val segunda = inversionBase(id = "inv-2").copy(nombre = "Bono Nuevo", descontarEfectivo = false)
+        val bloqueoCrear = CompletableDeferred<Unit>()
+        val bloqueoEditar = CompletableDeferred<Unit>()
+        val repo = object : InversionesRepository {
+            override suspend fun cargar(uid: String) = listOf(primera)
+            override suspend fun crear(uid: String, inversion: Inversion): Inversion {
+                bloqueoCrear.await()
+                return segunda
+            }
+            override suspend fun actualizar(uid: String, inversion: Inversion, idOperacion: String): Inversion {
+                bloqueoEditar.await()
+                return inversion
+            }
+            override suspend fun eliminar(uid: String, inversion: Inversion, idOperacion: String) = Unit
+        }
+        val vm = InversionesViewModel(repo, SavedStateHandle()) { hoy }
+        vm.cargarSiHaceFalta("ana")
+        advanceUntilIdle()
+
+        // Lanzar alta de segunda inversión
+        vm.cambiarNombre("Bono Nuevo")
+        vm.cambiarTipo(TipoActivo.FONDOS)
+        vm.cambiarImporteCompra("200")
+        vm.guardar("ana")
+
+        // Mientras el alta sigue en curso, abrir y guardar edición de la primera
+        vm.empezarEdicion(primera)
+        vm.cambiarNombreEdicion("ETF Editado")
+        vm.guardarEdicion("ana")
+
+        // Confirmar primero el alta y después la edición
+        bloqueoCrear.complete(Unit)
+        advanceUntilIdle()
+        bloqueoEditar.complete(Unit)
+        advanceUntilIdle()
+
+        val cargada = vm.estado.value.carga as CargaInversiones.Cargada
+        assertEquals(listOf("inv-1", "inv-2"), cargada.inversiones.map { it.id })
+        assertEquals("ETF Editado", cargada.inversiones.first { it.id == "inv-1" }.nombre)
+    }
+
+    @Test
+    fun eliminarMientrasSeGuardaUnAltaConservaElAltaConfirmada() = runTest {
+        val primera = inversionBase(id = "inv-1").copy(nombre = "ETF Original", descontarEfectivo = false)
+        val segunda = inversionBase(id = "inv-2").copy(nombre = "Bono Nuevo", descontarEfectivo = false)
+        val bloqueoCrear = CompletableDeferred<Unit>()
+        val bloqueoEliminar = CompletableDeferred<Unit>()
+        val repo = object : InversionesRepository {
+            override suspend fun cargar(uid: String) = listOf(primera)
+            override suspend fun crear(uid: String, inversion: Inversion): Inversion {
+                bloqueoCrear.await()
+                return segunda
+            }
+            override suspend fun actualizar(uid: String, inversion: Inversion, idOperacion: String) = inversion
+            override suspend fun eliminar(uid: String, inversion: Inversion, idOperacion: String) {
+                bloqueoEliminar.await()
+            }
+        }
+        val vm = InversionesViewModel(repo, SavedStateHandle()) { hoy }
+        vm.cargarSiHaceFalta("ana")
+        advanceUntilIdle()
+
+        // Lanzar alta de segunda inversión
+        vm.cambiarNombre("Bono Nuevo")
+        vm.cambiarTipo(TipoActivo.FONDOS)
+        vm.cambiarImporteCompra("200")
+        vm.guardar("ana")
+
+        // Mientras el alta está en curso, eliminar la primera
+        vm.eliminar("ana", "inv-1")
+
+        // Confirmar primero el alta y luego el borrado
+        bloqueoCrear.complete(Unit)
+        advanceUntilIdle()
+        bloqueoEliminar.complete(Unit)
+        advanceUntilIdle()
+
+        val cargada = vm.estado.value.carga as CargaInversiones.Cargada
+        assertEquals(listOf("inv-2"), cargada.inversiones.map { it.id })
+    }
+
+    @Test
+    fun reintentarEdicionSinCambioDeEfectivoTrasErrorDeRedReutilizaIdOperacionSinPisado() = runTest {
+        val original = inversionBase(id = "inv-1").copy(nombre = "ETF Original", descontarEfectivo = false)
+        var fallarPrimeraVez = true
+        val idsOperacionRecibidos = mutableListOf<String>()
+        val repo = object : InversionesRepository {
+            override suspend fun cargar(uid: String) = listOf(original)
+            override suspend fun crear(uid: String, inversion: Inversion) = inversion
+            override suspend fun actualizar(uid: String, inversion: Inversion, idOperacion: String): Inversion {
+                idsOperacionRecibidos.add(idOperacion)
+                if (fallarPrimeraVez) {
+                    fallarPrimeraVez = false
+                    // El servidor confirmó el cambio pero se perdió la respuesta en red
+                    throw ErrorRemoto("Se perdió la conexión al confirmar.")
+                }
+                // En el reintento con el mismo idOperacion, el servidor devuelve el estado ya confirmado
+                return inversion
+            }
+            override suspend fun eliminar(uid: String, inversion: Inversion, idOperacion: String) = Unit
+        }
+        val vm = InversionesViewModel(repo, SavedStateHandle()) { hoy }
+        vm.cargarSiHaceFalta("ana")
+        advanceUntilIdle()
+
+        vm.empezarEdicion(original)
+        vm.cambiarNombreEdicion("ETF Corregido")
+        vm.guardarEdicion("ana")
+        advanceUntilIdle()
+
+        // Primer intento falló por red pero mantiene el mismo idOperacion
+        assertEquals(1, idsOperacionRecibidos.size)
+        assertEquals("Se perdió la conexión al confirmar.", vm.estado.value.edicion?.formulario?.errorGuardado)
+
+        // Reintentar sin tocar los campos reutiliza exactamente el mismo idOperacion
+        vm.guardarEdicion("ana")
+        advanceUntilIdle()
+
+        assertEquals(2, idsOperacionRecibidos.size)
+        assertEquals(idsOperacionRecibidos[0], idsOperacionRecibidos[1])
+        assertEquals(null, vm.estado.value.edicion)
+        assertEquals("ETF Corregido", vm.estado.value.actualizada?.nombre)
     }
 }

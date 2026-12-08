@@ -82,17 +82,22 @@ sealed interface ResultadoValidacionEdicion {
     ) : ResultadoValidacionEdicion
 }
 
-fun validarNuevaInversion(
+private data class CamposComunesCompraValidados(
+    val nombreLimpio: String,
+    val errorNombre: String?,
+    val errorTipo: String?,
+    val importeCompraCentimos: Long?,
+    val errorImporteCompra: String?,
+    val tickerNormalizado: String?,
+    val errorTicker: String?
+)
+
+private fun validarCamposComunesCompra(
     nombre: String,
     tipo: TipoActivo?,
-    fechaCompra: LocalDate,
     importeCompraTexto: String,
-    ticker: String,
-    incluirValoracionActual: Boolean,
-    importeActualTexto: String,
-    fechaActual: LocalDate,
-    hoy: LocalDate = LocalDate.now()
-): ResultadoValidacionInversion {
+    ticker: String
+): CamposComunesCompraValidados {
     val nombreLimpio = nombre.trim()
     val errorNombre = when {
         nombreLimpio.isEmpty() -> "Introduce un nombre para la inversión."
@@ -100,7 +105,6 @@ fun validarNuevaInversion(
         else -> null
     }
     val errorTipo = if (tipo == null) "Elige un tipo de activo." else null
-    val errorFechaCompra = if (fechaCompra.isAfter(hoy)) "La fecha de compra no puede ser futura." else null
     val importeCompraCentimos = parsearCentimos(importeCompraTexto)?.takeIf { it > 0L }
     val errorImporteCompra = if (importeCompraCentimos == null) {
         "Introduce un importe positivo con hasta dos decimales."
@@ -114,6 +118,48 @@ fun validarNuevaInversion(
             "El ticker admite hasta $LIMITE_TICKER_INVERSION caracteres."
         else -> null
     }
+
+    return CamposComunesCompraValidados(
+        nombreLimpio = nombreLimpio,
+        errorNombre = errorNombre,
+        errorTipo = errorTipo,
+        importeCompraCentimos = importeCompraCentimos,
+        errorImporteCompra = errorImporteCompra,
+        tickerNormalizado = tickerNormalizado,
+        errorTicker = errorTicker
+    )
+}
+
+fun validarFechaCompraContraHistorial(
+    fechaCompra: LocalDate,
+    fechaCompraOriginal: LocalDate,
+    valoracionesExistentes: List<Valoracion>,
+    hoy: LocalDate = LocalDate.now()
+): String? {
+    val valoracionesSecundarias = valoracionesExistentes.filterNot { it.fecha == fechaCompraOriginal }
+    return when {
+        fechaCompra.isAfter(hoy) -> "La fecha de compra no puede ser futura."
+        valoracionesSecundarias.any { it.fecha.isBefore(fechaCompra) } ->
+            "Hay valoraciones registradas antes de esta fecha. Elige una fecha igual o anterior a todas las valoraciones."
+        valoracionesSecundarias.any { it.fecha == fechaCompra } ->
+            "Ya existe una valoración registrada en esa fecha. Elige otra fecha de compra."
+        else -> null
+    }
+}
+
+fun validarNuevaInversion(
+    nombre: String,
+    tipo: TipoActivo?,
+    fechaCompra: LocalDate,
+    importeCompraTexto: String,
+    ticker: String,
+    incluirValoracionActual: Boolean,
+    importeActualTexto: String,
+    fechaActual: LocalDate,
+    hoy: LocalDate = LocalDate.now()
+): ResultadoValidacionInversion {
+    val comunes = validarCamposComunesCompra(nombre, tipo, importeCompraTexto, ticker)
+    val errorFechaCompra = if (fechaCompra.isAfter(hoy)) "La fecha de compra no puede ser futura." else null
 
     var errorImporteActual: String? = null
     var errorFechaActual: String? = null
@@ -138,32 +184,32 @@ fun validarNuevaInversion(
     }
 
     val hayErrores = listOf(
-        errorNombre,
-        errorTipo,
+        comunes.errorNombre,
+        comunes.errorTipo,
         errorFechaCompra,
-        errorImporteCompra,
-        errorTicker,
+        comunes.errorImporteCompra,
+        comunes.errorTicker,
         errorImporteActual,
         errorFechaActual
     ).any { it != null }
 
     return if (hayErrores) {
         ResultadoValidacionInversion.Invalida(
-            errorNombre = errorNombre,
-            errorTipo = errorTipo,
+            errorNombre = comunes.errorNombre,
+            errorTipo = comunes.errorTipo,
             errorFechaCompra = errorFechaCompra,
-            errorImporteCompra = errorImporteCompra,
-            errorTicker = errorTicker,
+            errorImporteCompra = comunes.errorImporteCompra,
+            errorTicker = comunes.errorTicker,
             errorImporteActual = errorImporteActual,
             errorFechaActual = errorFechaActual
         )
     } else {
         ResultadoValidacionInversion.Valida(
-            nombre = nombreLimpio,
+            nombre = comunes.nombreLimpio,
             tipo = checkNotNull(tipo),
             fechaCompra = fechaCompra,
-            importeCompraCentimos = checkNotNull(importeCompraCentimos),
-            ticker = tickerNormalizado,
+            importeCompraCentimos = checkNotNull(comunes.importeCompraCentimos),
+            ticker = comunes.tickerNormalizado,
             valoracionActual = valoracionActual
         )
     }
@@ -179,54 +225,37 @@ fun validarEdicionInversion(
     valoracionesExistentes: List<Valoracion>,
     hoy: LocalDate = LocalDate.now()
 ): ResultadoValidacionEdicion {
-    val nombreLimpio = nombre.trim()
-    val errorNombre = when {
-        nombreLimpio.isEmpty() -> "Introduce un nombre para la inversión."
-        nombreLimpio.length > LIMITE_NOMBRE_INVERSION -> "El nombre admite hasta $LIMITE_NOMBRE_INVERSION caracteres."
-        else -> null
-    }
-    val errorTipo = if (tipo == null) "Elige un tipo de activo." else null
+    val comunes = validarCamposComunesCompra(nombre, tipo, importeCompraTexto, ticker)
+    val errorFechaCompra = validarFechaCompraContraHistorial(
+        fechaCompra = fechaCompra,
+        fechaCompraOriginal = fechaCompraOriginal,
+        valoracionesExistentes = valoracionesExistentes,
+        hoy = hoy
+    )
 
-    val valoracionesSecundarias = valoracionesExistentes.filterNot { it.fecha == fechaCompraOriginal }
-    val errorFechaCompra = when {
-        fechaCompra.isAfter(hoy) -> "La fecha de compra no puede ser futura."
-        valoracionesSecundarias.any { it.fecha.isBefore(fechaCompra) } ->
-            "Hay valoraciones registradas antes de esta fecha. Elige una fecha igual o anterior a todas las valoraciones."
-        valoracionesSecundarias.any { it.fecha == fechaCompra } ->
-            "Ya existe una valoración registrada en esa fecha. Elige otra fecha de compra."
-        else -> null
-    }
+    val hayErrores = listOf(
+        comunes.errorNombre,
+        comunes.errorTipo,
+        errorFechaCompra,
+        comunes.errorImporteCompra,
+        comunes.errorTicker
+    ).any { it != null }
 
-    val importeCompraCentimos = parsearCentimos(importeCompraTexto)?.takeIf { it > 0L }
-    val errorImporteCompra = if (importeCompraCentimos == null) {
-        "Introduce un importe positivo con hasta dos decimales."
-    } else null
-
-    val tickerNormalizado = normalizarTicker(tipo, ticker)
-    val errorTicker = when {
-        tipo != TipoActivo.ACCIONES && ticker.trim().isNotEmpty() ->
-            "El ticker solo está disponible para Acciones."
-        tickerNormalizado != null && tickerNormalizado.length > LIMITE_TICKER_INVERSION ->
-            "El ticker admite hasta $LIMITE_TICKER_INVERSION caracteres."
-        else -> null
-    }
-
-    val hayErrores = listOf(errorNombre, errorTipo, errorFechaCompra, errorImporteCompra, errorTicker).any { it != null }
     return if (hayErrores) {
         ResultadoValidacionEdicion.Invalida(
-            errorNombre = errorNombre,
-            errorTipo = errorTipo,
+            errorNombre = comunes.errorNombre,
+            errorTipo = comunes.errorTipo,
             errorFechaCompra = errorFechaCompra,
-            errorImporteCompra = errorImporteCompra,
-            errorTicker = errorTicker
+            errorImporteCompra = comunes.errorImporteCompra,
+            errorTicker = comunes.errorTicker
         )
     } else {
         ResultadoValidacionEdicion.Valida(
-            nombre = nombreLimpio,
+            nombre = comunes.nombreLimpio,
             tipo = checkNotNull(tipo),
             fechaCompra = fechaCompra,
-            importeCompraCentimos = checkNotNull(importeCompraCentimos),
-            ticker = tickerNormalizado
+            importeCompraCentimos = checkNotNull(comunes.importeCompraCentimos),
+            ticker = comunes.tickerNormalizado
         )
     }
 }

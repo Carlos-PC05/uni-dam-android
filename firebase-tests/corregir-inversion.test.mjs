@@ -10,6 +10,7 @@ const hoy = Math.floor(Date.now() / 86400000);
 const diaSaldo = hoy - 15;
 const diaCompra = hoy - 10;
 const compraId = '11111111-2222-4333-8444-555555555555';
+const otraCompraId = '22222222-3333-4444-8555-666666666666';
 const opId1 = 'aaaaaaaa-1111-4111-8111-111111111111';
 const opId2 = 'bbbbbbbb-2222-4222-8222-222222222222';
 
@@ -28,6 +29,7 @@ async function prepararCompraDescontada(db, { importe = 40_000, descontar = true
     fechaCompraDia: diaCompra,
     importeCompraCentimos: importe,
     descontarEfectivo: descontar,
+    valoracionesDias: [diaCompra],
   });
   lote.set(doc(db, `${rutaInversion('ana', compraId)}/valoraciones/${diaCompra}`), {
     dia: diaCompra,
@@ -55,6 +57,7 @@ test('corregir importe descontado de 400 € a 500 € reduce efectivo solo 100 
     fechaCompraDia: diaCompra,
     importeCompraCentimos: 50_000,
     descontarEfectivo: true,
+    valoracionesDias: [diaCompra],
   });
   lote.set(doc(db, `${rutaInversion('ana', compraId)}/valoraciones/${diaCompra}`), {
     dia: diaCompra,
@@ -67,7 +70,11 @@ test('corregir importe descontado de 400 € a 500 € reduce efectivo solo 100 
     ultimaCompra: compraId,
     ultimaOperacionInversion: opId1,
   });
-  lote.set(doc(db, rutaComprobanteOp('ana', opId1)), { version: 2 });
+  lote.set(doc(db, rutaComprobanteOp('ana', opId1)), {
+    version: 2,
+    inversionId: compraId,
+    delta: 10_000,
+  });
 
   await assertSucceeds(lote.commit());
 
@@ -87,6 +94,7 @@ test('cambiar el interruptor aplica o revierte el descuento atómicamente', asyn
     fechaCompraDia: diaCompra,
     importeCompraCentimos: 40_000,
     descontarEfectivo: false,
+    valoracionesDias: [diaCompra],
   });
   apagar.set(doc(db, rutaEstado('ana')), {
     version: 2,
@@ -95,7 +103,11 @@ test('cambiar el interruptor aplica o revierte el descuento atómicamente', asyn
     ultimaCompra: compraId,
     ultimaOperacionInversion: opId1,
   });
-  apagar.set(doc(db, rutaComprobanteOp('ana', opId1)), { version: 2 });
+  apagar.set(doc(db, rutaComprobanteOp('ana', opId1)), {
+    version: 2,
+    inversionId: compraId,
+    delta: -40_000,
+  });
   await assertSucceeds(apagar.commit());
   assert.equal((await getDoc(doc(db, rutaEstado('ana')))).data().descuentos, 0);
 
@@ -107,6 +119,7 @@ test('cambiar el interruptor aplica o revierte el descuento atómicamente', asyn
     fechaCompraDia: diaCompra,
     importeCompraCentimos: 40_000,
     descontarEfectivo: true,
+    valoracionesDias: [diaCompra],
   });
   encender.set(doc(db, rutaEstado('ana')), {
     version: 3,
@@ -115,12 +128,16 @@ test('cambiar el interruptor aplica o revierte el descuento atómicamente', asyn
     ultimaCompra: compraId,
     ultimaOperacionInversion: opId2,
   });
-  encender.set(doc(db, rutaComprobanteOp('ana', opId2)), { version: 3 });
+  encender.set(doc(db, rutaComprobanteOp('ana', opId2)), {
+    version: 3,
+    inversionId: compraId,
+    delta: 40_000,
+  });
   await assertSucceeds(encender.commit());
   assert.equal((await getDoc(doc(db, rutaEstado('ana')))).data().descuentos, 40_000);
 });
 
-test('actualizar fecha de compra mueve la valoración inicial y rechaza borrar valoraciones secundarias', async () => {
+test('actualizar fecha de compra mueve la valoración inicial y rechaza pisar o borrar valoraciones secundarias', async () => {
   const db = ana();
   await prepararCompraDescontada(db, { importe: 40_000, descontar: false });
 
@@ -131,7 +148,32 @@ test('actualizar fecha de compra mueve la valoración inicial y rechaza borrar v
     dia: diaSecundaria,
     centimos: 45_000,
   });
+  addSec.set(doc(db, rutaInversion('ana', compraId)), {
+    nombre: 'ETF Mundial',
+    tipo: 'FONDOS',
+    fechaCompraDia: diaCompra,
+    importeCompraCentimos: 40_000,
+    descontarEfectivo: false,
+    valoracionesDias: [diaCompra, diaSecundaria],
+  });
   await assertSucceeds(addSec.commit());
+
+  // Intentar pisar la valoración secundaria moviendo fechaCompraDia a diaSecundaria falla
+  const pisarSecundaria = writeBatch(db);
+  pisarSecundaria.set(doc(db, rutaInversion('ana', compraId)), {
+    nombre: 'ETF Mundial',
+    tipo: 'FONDOS',
+    fechaCompraDia: diaSecundaria,
+    importeCompraCentimos: 40_000,
+    descontarEfectivo: false,
+    valoracionesDias: [diaSecundaria],
+  });
+  pisarSecundaria.delete(doc(db, `${rutaInversion('ana', compraId)}/valoraciones/${diaCompra}`));
+  pisarSecundaria.set(doc(db, `${rutaInversion('ana', compraId)}/valoraciones/${diaSecundaria}`), {
+    dia: diaSecundaria,
+    centimos: 40_000,
+  });
+  await assertFails(pisarSecundaria.commit());
 
   // Intentar borrar silenciosamente la valoración secundaria al editar la inversión falla
   const borrarSecundaria = writeBatch(db);
@@ -141,11 +183,12 @@ test('actualizar fecha de compra mueve la valoración inicial y rechaza borrar v
     fechaCompraDia: diaCompra,
     importeCompraCentimos: 40_000,
     descontarEfectivo: false,
+    valoracionesDias: [diaCompra],
   });
   borrarSecundaria.delete(doc(db, `${rutaInversion('ana', compraId)}/valoraciones/${diaSecundaria}`));
   await assertFails(borrarSecundaria.commit());
 
-  // Mover fecha de compra a hoy - 8 (anterior a diaSecundaria) sustituye la valoración inicial correctamente
+  // Mover fecha de compra a hoy - 8 sustituye la valoración inicial correctamente
   const nuevoDiaCompra = hoy - 8;
   const moverFecha = writeBatch(db);
   moverFecha.set(doc(db, rutaInversion('ana', compraId)), {
@@ -154,6 +197,7 @@ test('actualizar fecha de compra mueve la valoración inicial y rechaza borrar v
     fechaCompraDia: nuevoDiaCompra,
     importeCompraCentimos: 40_000,
     descontarEfectivo: false,
+    valoracionesDias: [nuevoDiaCompra, diaSecundaria],
   });
   moverFecha.delete(doc(db, `${rutaInversion('ana', compraId)}/valoraciones/${diaCompra}`));
   moverFecha.set(doc(db, `${rutaInversion('ana', compraId)}/valoraciones/${nuevoDiaCompra}`), {
@@ -164,12 +208,31 @@ test('actualizar fecha de compra mueve la valoración inicial y rechaza borrar v
 
   assert.equal((await getDoc(doc(db, `${rutaInversion('ana', compraId)}/valoraciones/${diaCompra}`))).exists(), false);
   assert.equal((await getDoc(doc(db, `${rutaInversion('ana', compraId)}/valoraciones/${nuevoDiaCompra}`))).exists(), true);
+  assert.equal((await getDoc(doc(db, `${rutaInversion('ana', compraId)}/valoraciones/${diaSecundaria}`))).exists(), true);
 });
 
-test('eliminar inversión descontada borra valoraciones, revierte descuento una vez y bloquea reintento duplicado', async () => {
+test('eliminar inversión descontada borra valoraciones, rechaza borrado parcial y bloquea reintento duplicado', async () => {
   const db = ana();
   await prepararCompraDescontada(db, { importe: 40_000, descontar: true });
 
+  // Intentar borrar el documento padre dejando la valoración inicial huérfana falla
+  const borradoParcial = writeBatch(db);
+  borradoParcial.delete(doc(db, rutaInversion('ana', compraId)));
+  borradoParcial.set(doc(db, rutaEstado('ana')), {
+    version: 2,
+    ajustes: 0,
+    descuentos: 0,
+    ultimaCompra: compraId,
+    ultimaOperacionInversion: opId1,
+  });
+  borradoParcial.set(doc(db, rutaComprobanteOp('ana', opId1)), {
+    version: 2,
+    inversionId: compraId,
+    delta: -40_000,
+  });
+  await assertFails(borradoParcial.commit());
+
+  // Borrar inversión y todas sus valoraciones junto con el comprobante funciona
   const eliminar = writeBatch(db);
   eliminar.delete(doc(db, `${rutaInversion('ana', compraId)}/valoraciones/${diaCompra}`));
   eliminar.delete(doc(db, rutaInversion('ana', compraId)));
@@ -180,7 +243,11 @@ test('eliminar inversión descontada borra valoraciones, revierte descuento una 
     ultimaCompra: compraId,
     ultimaOperacionInversion: opId1,
   });
-  eliminar.set(doc(db, rutaComprobanteOp('ana', opId1)), { version: 2 });
+  eliminar.set(doc(db, rutaComprobanteOp('ana', opId1)), {
+    version: 2,
+    inversionId: compraId,
+    delta: -40_000,
+  });
 
   await assertSucceeds(eliminar.commit());
 
@@ -190,11 +257,15 @@ test('eliminar inversión descontada borra valoraciones, revierte descuento una 
 
   // Reintentar con el mismo comprobante falla porque ya existe
   const repetir = writeBatch(db);
-  repetir.set(doc(db, rutaComprobanteOp('ana', opId1)), { version: 3 });
+  repetir.set(doc(db, rutaComprobanteOp('ana', opId1)), {
+    version: 3,
+    inversionId: compraId,
+    delta: -40_000,
+  });
   await assertFails(repetir.commit());
 });
 
-test('rechaza cambios parciales o sin comprobante o de otro usuario', async () => {
+test('rechaza cambios parciales, comprobantes con delta o inversión falsa, o acceso de otro usuario', async () => {
   const db = ana();
   await prepararCompraDescontada(db, { importe: 40_000, descontar: true });
 
@@ -206,12 +277,45 @@ test('rechaza cambios parciales o sin comprobante o de otro usuario', async () =
     fechaCompraDia: diaCompra,
     importeCompraCentimos: 50_000,
     descontarEfectivo: true,
+    valoracionesDias: [diaCompra],
   });
   sinEstado.set(doc(db, `${rutaInversion('ana', compraId)}/valoraciones/${diaCompra}`), {
     dia: diaCompra,
     centimos: 50_000,
   });
   await assertFails(sinEstado.commit());
+
+  // Intentar alterar descuentos en estado sin modificar la inversión (comprobante falso) falla
+  const deltaFalso = writeBatch(db);
+  deltaFalso.set(doc(db, rutaEstado('ana')), {
+    version: 2,
+    ajustes: 0,
+    descuentos: 0,
+    ultimaCompra: compraId,
+    ultimaOperacionInversion: opId1,
+  });
+  deltaFalso.set(doc(db, rutaComprobanteOp('ana', opId1)), {
+    version: 2,
+    inversionId: compraId,
+    delta: -40_000,
+  });
+  await assertFails(deltaFalso.commit());
+
+  // Apuntar el comprobante a una inversión inexistente falla
+  const inversionInexistente = writeBatch(db);
+  inversionInexistente.set(doc(db, rutaEstado('ana')), {
+    version: 2,
+    ajustes: 0,
+    descuentos: 0,
+    ultimaCompra: compraId,
+    ultimaOperacionInversion: opId2,
+  });
+  inversionInexistente.set(doc(db, rutaComprobanteOp('ana', opId2)), {
+    version: 2,
+    inversionId: otraCompraId,
+    delta: -40_000,
+  });
+  await assertFails(inversionInexistente.commit());
 
   // Otro usuario no puede editar ni eliminar
   const dbBeto = beto();

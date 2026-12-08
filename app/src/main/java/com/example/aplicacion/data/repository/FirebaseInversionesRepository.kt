@@ -4,6 +4,7 @@ import com.example.aplicacion.domain.inversiones.Inversion
 import com.example.aplicacion.domain.inversiones.InversionesRepository
 import com.example.aplicacion.domain.inversiones.TipoActivo
 import com.example.aplicacion.domain.inversiones.Valoracion
+import com.example.aplicacion.domain.inversiones.validarFechaCompraContraHistorial
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
@@ -13,6 +14,7 @@ import kotlinx.coroutines.tasks.await
 internal const val INVERSION_NO_EXISTE = "La inversión ya no existe. Puede que se haya eliminado desde otro dispositivo."
 
 class InversionNoEncontrada : ErrorRemoto(INVERSION_NO_EXISTE)
+class HistorialValoracionesIncompatible(mensaje: String) : ErrorRemoto(mensaje)
 
 private enum class ResultadoOperacionInversion {
     APLICADA,
@@ -39,14 +41,12 @@ class FirebaseInversionesRepository(private val firestore: FirebaseFirestore) : 
         val refInversion = coleccionInversiones(uid).document(inversion.id)
         val refEstado = referenciaEstado(firestore, uid)
 
-        // Transacción: la inversión, su valoración inicial y el descuento se guardan juntos o nada,
-        // y solo con confirmación del servidor (sin conexión falla en vez de quedar pendiente)
         val creada = firestore.runTransaction { transaccion ->
-            // Primero todas las lecturas
             if (transaccion.get(refInversion).exists()) return@runTransaction false
             val estado = if (inversion.descontarEfectivo) leerEstado(transaccion.get(refEstado)) else null
 
-            transaccion.set(refInversion, datosInversion(inversion))
+            val diasValoraciones = inversion.valoraciones.map { it.fecha.toEpochDay() }.distinct().sorted()
+            transaccion.set(refInversion, datosInversion(inversion, diasValoraciones))
 
             for (valoracion in inversion.valoraciones) {
                 val dia = valoracion.fecha.toEpochDay()
@@ -54,7 +54,6 @@ class FirebaseInversionesRepository(private val firestore: FirebaseFirestore) : 
                 transaccion.set(refValoracion, mapOf("dia" to dia, "centimos" to valoracion.centimos))
             }
 
-            // Descontar resta la compra del efectivo una sola vez: sube la versión y los descuentos
             if (estado != null) {
                 transaccion.guardarEstado(
                     refEstado,
@@ -69,7 +68,6 @@ class FirebaseInversionesRepository(private val firestore: FirebaseFirestore) : 
         }.await()
 
         if (!creada) {
-            // Reintento de un guardado que ya se confirmó: se devuelve lo guardado sin repetir el descuento
             return@llamadaRemota cargarUna(uid, inversion.id) ?: throw InversionNoEncontrada()
         }
         inversion.copy(
@@ -84,12 +82,23 @@ class FirebaseInversionesRepository(private val firestore: FirebaseFirestore) : 
         val refOperacion = referenciaOperacionInversion(firestore, uid, idOperacion)
         val refEstado = referenciaEstado(firestore, uid)
 
-        var diaAnteriorAplicado: Long? = null
+        val docsValoracionesPrevias = coleccionValoraciones(uid, inversion.id).get(Source.SERVER).await().documents
+        val diaNuevo = inversion.fechaCompra.toEpochDay()
+        val diasALeer = (docsValoracionesPrevias.map { checkNotNull(it.getLong("dia")) } +
+            inversion.valoraciones.map { it.fecha.toEpochDay() } +
+            diaNuevo).distinct()
 
         val resultado = firestore.runTransaction { transaccion ->
             val docActual = transaccion.get(refInversion)
             val comprobante = transaccion.get(refOperacion)
             val estado = leerEstado(transaccion.get(refEstado))
+            val refsValoraciones = diasALeer.associateWith { dia ->
+                coleccionValoraciones(uid, inversion.id).document(dia.toString())
+            }
+            val valoracionesVigentes = refsValoraciones.values
+                .map { transaccion.get(it) }
+                .filter { it.exists() }
+                .map(::leerValoracion)
 
             if (comprobante.exists()) return@runTransaction ResultadoOperacionInversion.YA_APLICADA
             if (!docActual.exists()) return@runTransaction ResultadoOperacionInversion.NO_EXISTE
@@ -97,15 +106,25 @@ class FirebaseInversionesRepository(private val firestore: FirebaseFirestore) : 
             val diaAnterior = checkNotNull(docActual.getLong("fechaCompraDia"))
             val importeAnterior = checkNotNull(docActual.getLong("importeCompraCentimos"))
             val descontarAntes = docActual.getBoolean("descontarEfectivo") ?: false
-            diaAnteriorAplicado = diaAnterior
+
+            val errorHistorial = validarFechaCompraContraHistorial(
+                fechaCompra = inversion.fechaCompra,
+                fechaCompraOriginal = LocalDate.ofEpochDay(diaAnterior),
+                valoracionesExistentes = valoracionesVigentes
+            )
+            if (errorHistorial != null) {
+                throw HistorialValoracionesIncompatible(errorHistorial)
+            }
 
             val descuentoAntes = if (descontarAntes) importeAnterior else 0L
             val descuentoDespues = if (inversion.descontarEfectivo) inversion.importeCompraCentimos else 0L
             val delta = descuentoDespues - descuentoAntes
 
-            transaccion.set(refInversion, datosInversion(inversion))
+            val diasFinales = (valoracionesVigentes.map { it.fecha.toEpochDay() }.filterNot { it == diaAnterior } + diaNuevo)
+                .distinct()
+                .sorted()
+            transaccion.set(refInversion, datosInversion(inversion, diasFinales))
 
-            val diaNuevo = inversion.fechaCompra.toEpochDay()
             val refValoracionNueva = coleccionValoraciones(uid, inversion.id).document(diaNuevo.toString())
             if (diaNuevo != diaAnterior) {
                 val refValoracionAnterior = coleccionValoraciones(uid, inversion.id).document(diaAnterior.toString())
@@ -116,38 +135,31 @@ class FirebaseInversionesRepository(private val firestore: FirebaseFirestore) : 
                 mapOf("dia" to diaNuevo, "centimos" to inversion.importeCompraCentimos)
             )
 
-            if (delta != 0L) {
-                val nuevaVersion = estado.version + 1
-                transaccion.guardarEstado(
-                    refEstado,
-                    estado.copy(
-                        version = nuevaVersion,
-                        descuentos = estado.descuentos + delta,
-                        ultimaOperacionInversion = idOperacion
-                    )
+            val nuevaVersion = estado.version + 1
+            transaccion.guardarEstado(
+                refEstado,
+                estado.copy(
+                    version = nuevaVersion,
+                    descuentos = estado.descuentos + delta,
+                    ultimaOperacionInversion = idOperacion
                 )
-                transaccion.set(refOperacion, mapOf("version" to nuevaVersion))
-            }
+            )
+            transaccion.set(
+                refOperacion,
+                mapOf(
+                    "version" to nuevaVersion,
+                    "inversionId" to inversion.id,
+                    "delta" to delta
+                )
+            )
 
             ResultadoOperacionInversion.APLICADA
         }.await()
 
         when (resultado) {
             ResultadoOperacionInversion.NO_EXISTE -> throw InversionNoEncontrada()
-            ResultadoOperacionInversion.YA_APLICADA -> cargarUna(uid, inversion.id) ?: throw InversionNoEncontrada()
-            ResultadoOperacionInversion.APLICADA -> {
-                val diaAnterior = diaAnteriorAplicado
-                val diaNuevo = inversion.fechaCompra.toEpochDay()
-                val valoracionesActualizadas = inversion.valoraciones
-                    .filterNot { diaAnterior != null && it.fecha.toEpochDay() == diaAnterior }
-                    .filterNot { it.fecha.toEpochDay() == diaNuevo } +
-                    Valoracion(
-                        id = diaNuevo.toString(),
-                        fecha = inversion.fechaCompra,
-                        centimos = inversion.importeCompraCentimos
-                    )
-                inversion.copy(valoraciones = valoracionesActualizadas.sortedBy { it.fecha })
-            }
+            ResultadoOperacionInversion.YA_APLICADA,
+            ResultadoOperacionInversion.APLICADA -> cargarUna(uid, inversion.id) ?: throw InversionNoEncontrada()
         }
     }
 
@@ -156,35 +168,55 @@ class FirebaseInversionesRepository(private val firestore: FirebaseFirestore) : 
         val refOperacion = referenciaOperacionInversion(firestore, uid, idOperacion)
         val refEstado = referenciaEstado(firestore, uid)
 
+        val docsValoracionesPrevias = coleccionValoraciones(uid, inversion.id).get(Source.SERVER).await().documents
+        val diasCandidatos = (docsValoracionesPrevias.map { checkNotNull(it.getLong("dia")) } +
+            inversion.valoraciones.map { it.fecha.toEpochDay() } +
+            inversion.fechaCompra.toEpochDay()).distinct()
+
         firestore.runTransaction { transaccion ->
             val docActual = transaccion.get(refInversion)
             val comprobante = transaccion.get(refOperacion)
             val estado = leerEstado(transaccion.get(refEstado))
 
+            val diasExtraDoc = (docActual.get("valoracionesDias") as? List<*>)
+                ?.filterIsInstance<Number>()
+                ?.map { it.toLong() }
+                .orEmpty()
+            val diaCompraActual = docActual.getLong("fechaCompraDia")
+            val todosLosDias = (diasCandidatos + diasExtraDoc + listOfNotNull(diaCompraActual)).distinct()
+            val refsValoraciones = todosLosDias.map { dia ->
+                coleccionValoraciones(uid, inversion.id).document(dia.toString())
+            }
+            val existentes = refsValoraciones.filter { transaccion.get(it).exists() }
+
             if (comprobante.exists() || !docActual.exists()) return@runTransaction Unit
 
-            val diaCompraActual = checkNotNull(docActual.getLong("fechaCompraDia"))
             val importeActual = checkNotNull(docActual.getLong("importeCompraCentimos"))
             val descontarAntes = docActual.getBoolean("descontarEfectivo") ?: false
+            val delta = if (descontarAntes) -importeActual else 0L
 
-            val diasValoraciones = (inversion.valoraciones.map { it.fecha.toEpochDay() } + diaCompraActual).distinct()
-            for (dia in diasValoraciones) {
-                transaccion.delete(coleccionValoraciones(uid, inversion.id).document(dia.toString()))
+            for (refVal in existentes) {
+                transaccion.delete(refVal)
             }
             transaccion.delete(refInversion)
 
-            if (descontarAntes) {
-                val nuevaVersion = estado.version + 1
-                transaccion.guardarEstado(
-                    refEstado,
-                    estado.copy(
-                        version = nuevaVersion,
-                        descuentos = estado.descuentos - importeActual,
-                        ultimaOperacionInversion = idOperacion
-                    )
+            val nuevaVersion = estado.version + 1
+            transaccion.guardarEstado(
+                refEstado,
+                estado.copy(
+                    version = nuevaVersion,
+                    descuentos = estado.descuentos + delta,
+                    ultimaOperacionInversion = idOperacion
                 )
-                transaccion.set(refOperacion, mapOf("version" to nuevaVersion))
-            }
+            )
+            transaccion.set(
+                refOperacion,
+                mapOf(
+                    "version" to nuevaVersion,
+                    "inversionId" to inversion.id,
+                    "delta" to delta
+                )
+            )
             Unit
         }.await()
     }
@@ -201,13 +233,14 @@ class FirebaseInversionesRepository(private val firestore: FirebaseFirestore) : 
         return leerInversion(doc, valoraciones)
     }
 
-    private fun datosInversion(inversion: Inversion): Map<String, Any> {
+    private fun datosInversion(inversion: Inversion, valoracionesDias: List<Long>): Map<String, Any> {
         val datos = mutableMapOf<String, Any>(
             "nombre" to inversion.nombre,
             "tipo" to inversion.tipo.name,
             "fechaCompraDia" to inversion.fechaCompra.toEpochDay(),
             "importeCompraCentimos" to inversion.importeCompraCentimos,
-            "descontarEfectivo" to inversion.descontarEfectivo
+            "descontarEfectivo" to inversion.descontarEfectivo,
+            "valoracionesDias" to valoracionesDias
         )
         inversion.ticker?.let { datos["ticker"] = it }
         return datos
