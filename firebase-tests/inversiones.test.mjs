@@ -44,7 +44,8 @@ test('solo el propietario puede crear, consultar y listar sus inversiones', asyn
   }
 
   await assertFails(updateDoc(ref, { importeCompraCentimos: 200_000 }));
-  await assertFails(deleteDoc(ref));
+  await assertFails(deleteDoc(doc(beto(), rutaInversiones, inversionId)));
+  await assertSucceeds(deleteDoc(ref));
 });
 
 test('exige valoración inicial exacta al crear la inversión y valida sus campos', async () => {
