@@ -528,4 +528,20 @@ class InicioViewModelTest {
         assertTrue(efectivo.intentos.isEmpty())
         assertEquals(0, repositorio.llamadasCorreccion)
     }
+
+    @Test
+    fun recargarTotalesTrasUnaCompraDescontadaRestaDelEfectivo() = runTest {
+        cargarConSaldo(130000)
+        advanceUntilIdle()
+
+        // Inversiones guarda una compra de 400 € descontada y avisa a Inicio
+        efectivo.descuentos = 40000
+        viewModel.recargarTotales("ana")
+        advanceUntilIdle()
+
+        val estado = cargado()
+        assertEquals(40000L, estado.descuentos)
+        val mostrado = resumirEfectivo(estado.saldo, emptyList(), YearMonth.from(hoy), estado.ajustes, estado.descuentos)
+        assertEquals(90000L.toBigInteger(), mostrado.efectivo)
+    }
 }

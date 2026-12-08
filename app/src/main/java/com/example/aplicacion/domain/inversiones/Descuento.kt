@@ -10,6 +10,8 @@ import java.time.LocalDate
 const val MOTIVO_SIN_DESCUENTO =
     "El saldo inicial ya refleja tu efectivo de ese día: una compra anterior no puede descontarse."
 
+const val MOTIVO_SIN_SALDO = "Registra primero tu saldo inicial en Inicio para poder descontar compras."
+
 /** Solo se descuentan compras desde el día del saldo inicial, ese día incluido. */
 fun puedeDescontar(fechaCompra: LocalDate, saldo: SaldoInicial): Boolean {
     return !fechaCompra.isBefore(saldo.fecha)

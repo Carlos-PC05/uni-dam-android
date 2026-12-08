@@ -115,6 +115,25 @@ class InicioViewModel internal constructor(
         }
     }
 
+    /**
+     * Vuelve a leer ajustes y descuentos del servidor tras una compra descontada en Inversiones.
+     * No pasa por Cargando: si falla, se queda lo que había y la próxima carga lo corrige.
+     */
+    fun recargarTotales(uid: String) {
+        if (uid != uidActual || _estado.value !is InicioUiState.Cargado) return
+        viewModelScope.launch {
+            try {
+                val totales = efectivo.cargarTotales(uid)
+                if (uid != uidActual) return@launch
+                _estado.update {
+                    (it as? InicioUiState.Cargado)?.copy(ajustes = totales.ajustes, descuentos = totales.descuentos) ?: it
+                }
+            } catch (e: ErrorRemoto) {
+                // Sin aviso: la compra ya está guardada y el efectivo se corrige al volver a cargar
+            }
+        }
+    }
+
     fun cambiarImporte(valor: String) {
         val tieneSignoNegativo = valor.startsWith("-") && !valor.startsWith("--")
         val importe = if (tieneSignoNegativo) valor.removePrefix("-") else valor

@@ -2,8 +2,11 @@ package com.example.aplicacion.ui.inversiones
 
 import androidx.lifecycle.SavedStateHandle
 import com.example.aplicacion.data.repository.ErrorRemoto
+import com.example.aplicacion.domain.efectivo.SaldoInicial
 import com.example.aplicacion.domain.inversiones.Inversion
 import com.example.aplicacion.domain.inversiones.InversionesRepository
+import com.example.aplicacion.domain.inversiones.MOTIVO_SIN_DESCUENTO
+import com.example.aplicacion.domain.inversiones.MOTIVO_SIN_SALDO
 import com.example.aplicacion.domain.inversiones.TipoActivo
 import com.example.aplicacion.domain.inversiones.Valoracion
 import java.time.LocalDate
@@ -133,6 +136,120 @@ class InversionesViewModelTest {
         assertNotNull(formulario.errorTipo)
         assertNotNull(formulario.errorImporteCompra)
         assertEquals(0, repoFalso.creadas.size)
+    }
+
+    // Saldo inicial de 1.300 € registrado el 1 de abril
+    private val saldo = SaldoInicial(130000, LocalDate.of(2026, 4, 1))
+
+    private fun rellenarCompra(viewModel: InversionesViewModel, fecha: LocalDate) {
+        viewModel.cambiarNombre("ETF S&P 500")
+        viewModel.cambiarTipo(TipoActivo.FONDOS)
+        viewModel.cambiarFechaCompra(fecha)
+        viewModel.cambiarImporteCompra("400,00")
+    }
+
+    @Test
+    fun elInterruptorEmpiezaApagadoYSinTocarloNoSeDescuenta() = runTest(dispatcher) {
+        val repoFalso = FakeInversionesRepository()
+        val viewModel = InversionesViewModel(repoFalso, SavedStateHandle()) { hoy }
+        viewModel.cargarSiHaceFalta("uid-1")
+        advanceUntilIdle()
+        assertFalse(viewModel.estado.value.formulario.descontarEfectivo)
+
+        var avisos = 0
+        rellenarCompra(viewModel, LocalDate.of(2026, 4, 1))
+        viewModel.guardar("uid-1", saldo) { avisos++ }
+        advanceUntilIdle()
+
+        assertFalse(repoFalso.creadas.single().descontarEfectivo)
+        assertEquals(0, avisos)
+    }
+
+    @Test
+    fun conElInterruptorEncendidoEnviaElDescuentoYAvisaAInicio() = runTest(dispatcher) {
+        val repoFalso = FakeInversionesRepository()
+        val viewModel = InversionesViewModel(repoFalso, SavedStateHandle()) { hoy }
+        viewModel.cargarSiHaceFalta("uid-1")
+        advanceUntilIdle()
+
+        var avisos = 0
+        // Mismo día que el saldo inicial: se permite
+        rellenarCompra(viewModel, LocalDate.of(2026, 4, 1))
+        viewModel.cambiarDescontarEfectivo(true)
+        viewModel.guardar("uid-1", saldo) { avisos++ }
+        advanceUntilIdle()
+
+        val guardada = repoFalso.creadas.single()
+        assertTrue(guardada.descontarEfectivo)
+        assertEquals(40000L, guardada.importeCompraCentimos)
+        assertEquals(1, avisos)
+        // Guardada sin cambios: el formulario vuelve a empezar, con el interruptor apagado
+        assertFalse(viewModel.estado.value.formulario.descontarEfectivo)
+    }
+
+    @Test
+    fun rechazaDescontarUnaCompraAnteriorAlSaldoInicialSinLlamarAlRepositorio() = runTest(dispatcher) {
+        val repoFalso = FakeInversionesRepository()
+        val viewModel = InversionesViewModel(repoFalso, SavedStateHandle()) { hoy }
+        viewModel.cargarSiHaceFalta("uid-1")
+        advanceUntilIdle()
+
+        rellenarCompra(viewModel, LocalDate.of(2026, 3, 31))
+        viewModel.cambiarDescontarEfectivo(true)
+        viewModel.guardar("uid-1", saldo)
+        advanceUntilIdle()
+
+        assertEquals(MOTIVO_SIN_DESCUENTO, viewModel.estado.value.formulario.errorDescuento)
+        assertEquals(0, repoFalso.creadas.size)
+
+        // Cambiar la fecha quita el aviso y entonces sí se guarda
+        viewModel.cambiarFechaCompra(LocalDate.of(2026, 4, 2))
+        assertNull(viewModel.estado.value.formulario.errorDescuento)
+        viewModel.guardar("uid-1", saldo)
+        advanceUntilIdle()
+        assertTrue(repoFalso.creadas.single().descontarEfectivo)
+    }
+
+    @Test
+    fun sinSaldoInicialNoSePuedeDescontar() = runTest(dispatcher) {
+        val repoFalso = FakeInversionesRepository()
+        val viewModel = InversionesViewModel(repoFalso, SavedStateHandle()) { hoy }
+        viewModel.cargarSiHaceFalta("uid-1")
+        advanceUntilIdle()
+
+        rellenarCompra(viewModel, LocalDate.of(2026, 4, 1))
+        viewModel.cambiarDescontarEfectivo(true)
+        viewModel.guardar("uid-1", saldo = null)
+        advanceUntilIdle()
+
+        assertEquals(MOTIVO_SIN_SALDO, viewModel.estado.value.formulario.errorDescuento)
+        assertEquals(0, repoFalso.creadas.size)
+    }
+
+    @Test
+    fun siFallaLaRespuestaElReintentoNoDescuentaDosVeces() = runTest(dispatcher) {
+        val repoFalso = FakeInversionesRepository(simularTimeoutQueGuardaEnSegundoPlano = true)
+        val viewModel = InversionesViewModel(repoFalso, SavedStateHandle()) { hoy }
+        viewModel.cargarSiHaceFalta("uid-1")
+        advanceUntilIdle()
+
+        var avisos = 0
+        rellenarCompra(viewModel, LocalDate.of(2026, 4, 1))
+        viewModel.cambiarDescontarEfectivo(true)
+
+        // Se guarda en el servidor pero la respuesta no llega: el formulario se conserva
+        viewModel.guardar("uid-1", saldo) { avisos++ }
+        advanceUntilIdle()
+        assertNotNull(viewModel.estado.value.formulario.errorGuardado)
+        assertTrue(viewModel.estado.value.formulario.descontarEfectivo)
+        assertEquals(0, avisos)
+
+        // El reintento usa el mismo id: no se crea otra compra y se avisa una sola vez
+        viewModel.guardar("uid-1", saldo) { avisos++ }
+        advanceUntilIdle()
+        assertEquals(1, repoFalso.creadas.size)
+        assertEquals(1, avisos)
+        assertFalse(viewModel.estado.value.formulario.descontarEfectivo)
     }
 
     private class FakeInversionesRepository(

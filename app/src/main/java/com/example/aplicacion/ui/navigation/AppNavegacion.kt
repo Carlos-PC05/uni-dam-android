@@ -233,11 +233,17 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                     }
                     composable(Rutas.INVERSIONES) { entrada ->
                         val inicio = remember(entrada) { navController.getBackStackEntry(Rutas.INICIO) }
+                        // Inversiones necesita el saldo inicial de Inicio para saber si puede descontar
+                        val inicioVm: InicioViewModel = hiltViewModel(inicio)
+                        val estadoInicio by inicioVm.estado.collectAsStateWithLifecycle()
+                        LaunchedEffect(usuario.uid, inicioVm) { inicioVm.cargarSiHaceFalta(usuario.uid) }
                         ConDatosInversiones(inicio, usuario) { inversiones, inversionesVm ->
                             InversionesScreen(
                                 usuario = usuario,
                                 estado = inversiones,
                                 viewModel = inversionesVm,
+                                saldo = (estadoInicio as? InicioUiState.Cargado)?.saldo,
+                                onDescontada = { inicioVm.recargarTotales(usuario.uid) },
                                 onVerInversion = { navController.navigate("${Rutas.INVERSIONES}/$it") }
                             )
                         }

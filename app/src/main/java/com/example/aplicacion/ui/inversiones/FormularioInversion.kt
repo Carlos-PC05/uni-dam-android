@@ -18,6 +18,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -33,7 +34,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.aplicacion.domain.efectivo.SaldoInicial
+import com.example.aplicacion.domain.inversiones.MOTIVO_SIN_DESCUENTO
+import com.example.aplicacion.domain.inversiones.MOTIVO_SIN_SALDO
 import com.example.aplicacion.domain.inversiones.TipoActivo
+import com.example.aplicacion.domain.inversiones.puedeDescontar
 import com.example.aplicacion.ui.componentes.BotonPrincipal
 import com.example.aplicacion.ui.componentes.CampoTexto
 import com.example.aplicacion.ui.componentes.MensajeError
@@ -46,6 +51,7 @@ import java.time.ZoneOffset
 fun FormularioInversion(
     estado: FormularioInversion,
     viewModel: InversionesViewModel,
+    saldo: SaldoInicial?,
     onGuardar: () -> Unit
 ) {
     var tiposAbiertos by remember { mutableStateOf(false) }
@@ -174,6 +180,42 @@ fun FormularioInversion(
                     onElegir = viewModel::cambiarFechaActual
                 )
             }
+        }
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+        // Solo se puede encender si la compra es del día del saldo inicial o posterior;
+        // si ya estaba encendido, se deja apagar siempre
+        val motivoBloqueo = when {
+            saldo == null -> MOTIVO_SIN_SALDO
+            !puedeDescontar(estado.fechaCompra, saldo) -> MOTIVO_SIN_DESCUENTO
+            else -> null
+        }
+        val interruptorHabilitado = habilitado && (motivoBloqueo == null || estado.descontarEfectivo)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = estado.descontarEfectivo,
+                    enabled = interruptorHabilitado,
+                    role = Role.Switch,
+                    onValueChange = viewModel::cambiarDescontarEfectivo
+                )
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                "Descontar del saldo líquido",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f)
+            )
+            Switch(checked = estado.descontarEfectivo, onCheckedChange = null, enabled = interruptorHabilitado)
+        }
+        if (estado.errorDescuento != null) {
+            MensajeError(estado.errorDescuento)
+        } else if (motivoBloqueo != null) {
+            Text(motivoBloqueo, style = MaterialTheme.typography.bodySmall)
         }
 
         estado.errorGuardado?.let { MensajeError(it) }
