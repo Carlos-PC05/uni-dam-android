@@ -43,7 +43,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.aplicacion.domain.acceso.Usuario
-import com.example.aplicacion.domain.efectivo.SaldoInicial
 import com.example.aplicacion.domain.inversiones.Inversion
 import com.example.aplicacion.ui.componentes.MensajeError
 import com.example.aplicacion.ui.componentes.formatearEuros
@@ -55,7 +54,8 @@ fun InversionesScreen(
     usuario: Usuario,
     estado: InversionesUiState,
     viewModel: InversionesViewModel,
-    saldo: SaldoInicial?,
+    saldo: SaldoParaDescuento,
+    onReintentarSaldo: () -> Unit,
     onDescontada: () -> Unit,
     onVerInversion: (String) -> Unit
 ) {
@@ -96,7 +96,7 @@ fun InversionesScreen(
                 enabled = !estado.formulario.guardando
             ) { Text("Volver a Inversiones") }
             Text("Registrar inversión", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-            FormularioInversion(estado.formulario, viewModel, saldo) {
+            FormularioInversion(estado.formulario, viewModel, saldo, onReintentarSaldo) {
                 viewModel.guardar(usuario.uid, saldo, onDescontada)
             }
         }

@@ -138,8 +138,8 @@ class InversionesViewModelTest {
         assertEquals(0, repoFalso.creadas.size)
     }
 
-    // Saldo inicial de 1.300 € registrado el 1 de abril
-    private val saldo = SaldoInicial(130000, LocalDate.of(2026, 4, 1))
+    // Saldo inicial de 1.300 € registrado el 1 de abril, ya cargado en Inicio
+    private val saldo = SaldoParaDescuento.Disponible(SaldoInicial(130000, LocalDate.of(2026, 4, 1)))
 
     private fun rellenarCompra(viewModel: InversionesViewModel, fecha: LocalDate) {
         viewModel.cambiarNombre("ETF S&P 500")
@@ -219,7 +219,7 @@ class InversionesViewModelTest {
 
         rellenarCompra(viewModel, LocalDate.of(2026, 4, 1))
         viewModel.cambiarDescontarEfectivo(true)
-        viewModel.guardar("uid-1", saldo = null)
+        viewModel.guardar("uid-1", SaldoParaDescuento.SinSaldo)
         advanceUntilIdle()
 
         assertEquals(MOTIVO_SIN_SALDO, viewModel.estado.value.formulario.errorDescuento)
@@ -250,6 +250,54 @@ class InversionesViewModelTest {
         assertEquals(1, repoFalso.creadas.size)
         assertEquals(1, avisos)
         assertFalse(viewModel.estado.value.formulario.descontarEfectivo)
+    }
+
+    @Test
+    fun mientrasCargaElSaldoNoSeDescuentaNiSeConfundeConNoTenerSaldo() = runTest(dispatcher) {
+        val repoFalso = FakeInversionesRepository()
+        val viewModel = InversionesViewModel(repoFalso, SavedStateHandle()) { hoy }
+        viewModel.cargarSiHaceFalta("uid-1")
+        advanceUntilIdle()
+
+        rellenarCompra(viewModel, LocalDate.of(2026, 4, 1))
+        viewModel.cambiarDescontarEfectivo(true)
+        viewModel.guardar("uid-1", SaldoParaDescuento.Cargando)
+        advanceUntilIdle()
+
+        assertEquals(COMPROBANDO_SALDO, viewModel.estado.value.formulario.errorDescuento)
+        assertEquals(0, repoFalso.creadas.size)
+    }
+
+    @Test
+    fun siFallaLaConsultaDelSaldoPideReintentarYTrasCargarloSeGuarda() = runTest(dispatcher) {
+        val repoFalso = FakeInversionesRepository()
+        val viewModel = InversionesViewModel(repoFalso, SavedStateHandle()) { hoy }
+        viewModel.cargarSiHaceFalta("uid-1")
+        advanceUntilIdle()
+
+        rellenarCompra(viewModel, LocalDate.of(2026, 4, 1))
+        viewModel.cambiarDescontarEfectivo(true)
+        viewModel.guardar("uid-1", SaldoParaDescuento.Error("No hay conexión."))
+        advanceUntilIdle()
+
+        // No dice que falte el saldo: dice que no se pudo comprobar
+        assertEquals(SALDO_NO_COMPROBADO, viewModel.estado.value.formulario.errorDescuento)
+        assertEquals(0, repoFalso.creadas.size)
+
+        // Tras reintentar, el saldo llega y la misma compra se guarda con descuento
+        viewModel.guardar("uid-1", saldo)
+        advanceUntilIdle()
+        assertTrue(repoFalso.creadas.single().descontarEfectivo)
+    }
+
+    @Test
+    fun elMotivoDistingueCargaErrorAusenciaYFecha() {
+        val dia = LocalDate.of(2026, 4, 1)
+        assertEquals(COMPROBANDO_SALDO, SaldoParaDescuento.Cargando.motivoSinDescuento(dia))
+        assertEquals(SALDO_NO_COMPROBADO, SaldoParaDescuento.Error("x").motivoSinDescuento(dia))
+        assertEquals(MOTIVO_SIN_SALDO, SaldoParaDescuento.SinSaldo.motivoSinDescuento(dia))
+        assertEquals(MOTIVO_SIN_DESCUENTO, saldo.motivoSinDescuento(dia.minusDays(1)))
+        assertNull(saldo.motivoSinDescuento(dia))
     }
 
     private class FakeInversionesRepository(

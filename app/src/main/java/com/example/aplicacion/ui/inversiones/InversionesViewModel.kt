@@ -56,6 +56,28 @@ data class FormularioInversion(
     val errorGuardado: String? = null
 )
 
+/**
+ * Lo que Inversiones sabe del saldo inicial para decidir si una compra puede descontarse.
+ * Distingue la carga y el error de la ausencia confirmada de saldo.
+ */
+sealed interface SaldoParaDescuento {
+    data object Cargando : SaldoParaDescuento
+    data class Error(val mensaje: String) : SaldoParaDescuento
+    data object SinSaldo : SaldoParaDescuento
+    data class Disponible(val saldo: SaldoInicial) : SaldoParaDescuento
+}
+
+const val COMPROBANDO_SALDO = "Comprobando tu saldo inicial…"
+const val SALDO_NO_COMPROBADO = "No se pudo comprobar tu saldo inicial. Reinténtalo para poder descontar."
+
+/** Por qué no se puede descontar una compra de [fechaCompra], o null si se puede. */
+fun SaldoParaDescuento.motivoSinDescuento(fechaCompra: LocalDate): String? = when (this) {
+    SaldoParaDescuento.Cargando -> COMPROBANDO_SALDO
+    is SaldoParaDescuento.Error -> SALDO_NO_COMPROBADO
+    SaldoParaDescuento.SinSaldo -> MOTIVO_SIN_SALDO
+    is SaldoParaDescuento.Disponible -> if (puedeDescontar(fechaCompra, saldo)) null else MOTIVO_SIN_DESCUENTO
+}
+
 data class InversionesUiState(
     val formulario: FormularioInversion,
     val carga: CargaInversiones = CargaInversiones.Cargando,
@@ -172,10 +194,14 @@ class InversionesViewModel internal constructor(
     }
 
     /**
-     * [saldo] es el saldo inicial de Inicio (null si aún no hay): decide si la compra puede
+     * [saldo] es lo que se sabe del saldo inicial de Inicio: decide si la compra puede
      * descontarse. [onDescontada] avisa a Inicio cuando se confirma una compra descontada.
      */
-    fun guardar(uid: String, saldo: SaldoInicial? = null, onDescontada: () -> Unit = {}) {
+    fun guardar(
+        uid: String,
+        saldo: SaldoParaDescuento = SaldoParaDescuento.Cargando,
+        onDescontada: () -> Unit = {}
+    ) {
         val actual = _estado.value
         val carga = actual.carga as? CargaInversiones.Cargada ?: return
         val formulario = actual.formulario
@@ -192,12 +218,7 @@ class InversionesViewModel internal constructor(
             fechaActual = formulario.fechaActual,
             hoy = hoy()
         )
-        val errorDescuento = when {
-            !formulario.descontarEfectivo -> null
-            saldo == null -> MOTIVO_SIN_SALDO
-            !puedeDescontar(formulario.fechaCompra, saldo) -> MOTIVO_SIN_DESCUENTO
-            else -> null
-        }
+        val errorDescuento = if (formulario.descontarEfectivo) saldo.motivoSinDescuento(formulario.fechaCompra) else null
 
         when (validacion) {
             is ResultadoValidacionInversion.Invalida -> {

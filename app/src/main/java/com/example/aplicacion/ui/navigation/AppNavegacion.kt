@@ -57,6 +57,7 @@ import com.example.aplicacion.ui.inversiones.DetalleInversionScreen
 import com.example.aplicacion.ui.inversiones.InversionesScreen
 import com.example.aplicacion.ui.inversiones.InversionesUiState
 import com.example.aplicacion.ui.inversiones.InversionesViewModel
+import com.example.aplicacion.ui.inversiones.SaldoParaDescuento
 import com.example.aplicacion.ui.movimientos.DetalleMovimientoScreen
 import com.example.aplicacion.ui.movimientos.MovimientosScreen
 import com.example.aplicacion.ui.movimientos.MovimientosUiState
@@ -242,7 +243,8 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                                 usuario = usuario,
                                 estado = inversiones,
                                 viewModel = inversionesVm,
-                                saldo = (estadoInicio as? InicioUiState.Cargado)?.saldo,
+                                saldo = estadoInicio.saldoParaDescuento(),
+                                onReintentarSaldo = { inicioVm.reintentar(usuario.uid) },
                                 onDescontada = { inicioVm.recargarTotales(usuario.uid) },
                                 onVerInversion = { navController.navigate("${Rutas.INVERSIONES}/$it") }
                             )
@@ -302,6 +304,13 @@ private fun ConDatosInversiones(
 
     LaunchedEffect(usuario.uid, inversionesVm) { inversionesVm.cargarSiHaceFalta(usuario.uid) }
     contenido(inversiones, inversionesVm)
+}
+
+private fun InicioUiState.saldoParaDescuento(): SaldoParaDescuento = when (this) {
+    InicioUiState.Cargando -> SaldoParaDescuento.Cargando
+    is InicioUiState.ErrorCarga -> SaldoParaDescuento.Error(mensaje)
+    is InicioUiState.Formulario -> SaldoParaDescuento.SinSaldo
+    is InicioUiState.Cargado -> SaldoParaDescuento.Disponible(saldo)
 }
 
 private fun irASeccion(navController: NavHostController, ruta: String) {

@@ -34,11 +34,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.example.aplicacion.domain.efectivo.SaldoInicial
-import com.example.aplicacion.domain.inversiones.MOTIVO_SIN_DESCUENTO
-import com.example.aplicacion.domain.inversiones.MOTIVO_SIN_SALDO
 import com.example.aplicacion.domain.inversiones.TipoActivo
-import com.example.aplicacion.domain.inversiones.puedeDescontar
 import com.example.aplicacion.ui.componentes.BotonPrincipal
 import com.example.aplicacion.ui.componentes.CampoTexto
 import com.example.aplicacion.ui.componentes.MensajeError
@@ -51,7 +47,8 @@ import java.time.ZoneOffset
 fun FormularioInversion(
     estado: FormularioInversion,
     viewModel: InversionesViewModel,
-    saldo: SaldoInicial?,
+    saldo: SaldoParaDescuento,
+    onReintentarSaldo: () -> Unit,
     onGuardar: () -> Unit
 ) {
     var tiposAbiertos by remember { mutableStateOf(false) }
@@ -186,11 +183,7 @@ fun FormularioInversion(
 
         // Solo se puede encender si la compra es del día del saldo inicial o posterior;
         // si ya estaba encendido, se deja apagar siempre
-        val motivoBloqueo = when {
-            saldo == null -> MOTIVO_SIN_SALDO
-            !puedeDescontar(estado.fechaCompra, saldo) -> MOTIVO_SIN_DESCUENTO
-            else -> null
-        }
+        val motivoBloqueo = saldo.motivoSinDescuento(estado.fechaCompra)
         val interruptorHabilitado = habilitado && (motivoBloqueo == null || estado.descontarEfectivo)
         Row(
             modifier = Modifier
@@ -212,10 +205,20 @@ fun FormularioInversion(
             )
             Switch(checked = estado.descontarEfectivo, onCheckedChange = null, enabled = interruptorHabilitado)
         }
-        if (estado.errorDescuento != null) {
-            MensajeError(estado.errorDescuento)
-        } else if (motivoBloqueo != null) {
-            Text(motivoBloqueo, style = MaterialTheme.typography.bodySmall)
+        when {
+            // Si falló la consulta del saldo, se puede reintentar desde aquí
+            saldo is SaldoParaDescuento.Error -> {
+                MensajeError(saldo.mensaje)
+                OutlinedButton(
+                    enabled = habilitado,
+                    onClick = onReintentarSaldo,
+                    shape = MaterialTheme.shapes.small
+                ) { Text("Reintentar") }
+            }
+            motivoBloqueo == null -> Unit
+            // Tras pulsar Guardar se resalta como error; antes, es solo una explicación
+            estado.errorDescuento != null -> MensajeError(motivoBloqueo)
+            else -> Text(motivoBloqueo, style = MaterialTheme.typography.bodySmall)
         }
 
         estado.errorGuardado?.let { MensajeError(it) }
