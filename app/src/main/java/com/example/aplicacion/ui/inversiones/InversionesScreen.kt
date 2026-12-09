@@ -20,12 +20,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +45,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.aplicacion.data.repository.INVERSION_NO_EXISTE
 import com.example.aplicacion.domain.acceso.Usuario
 import com.example.aplicacion.domain.inversiones.Inversion
 import com.example.aplicacion.ui.componentes.MensajeError
@@ -142,6 +146,12 @@ fun InversionesScreen(
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     )
                 }
+                if (estado.eliminacion is EliminacionInversion.Hecha) item {
+                    Text(
+                        "Inversión eliminada.",
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                }
                 if (inversionesOrdenadas.isEmpty()) item {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Text(
@@ -160,32 +170,92 @@ fun InversionesScreen(
 
 @Composable
 fun DetalleInversionScreen(
-    carga: CargaInversiones,
+    usuario: Usuario,
+    estado: InversionesUiState,
+    viewModel: InversionesViewModel,
+    saldo: SaldoParaDescuento,
     id: String,
-    onReintentar: () -> Unit,
+    onReintentarSaldo: () -> Unit,
+    onEfectivoCambiado: () -> Unit,
     onVolver: () -> Unit
 ) {
+    val carga = estado.carga
+    val edicion = estado.edicion?.takeIf { it.id == id }
+    val eliminacion = estado.eliminacion?.takeIf { it.id == id }
+    val ocupado = edicion?.formulario?.guardando == true || eliminacion is EliminacionInversion.EnCurso
+    var confirmarEliminacion by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(eliminacion) {
+        if (eliminacion is EliminacionInversion.Hecha) onVolver()
+    }
+    if (edicion != null) {
+        BackHandler { if (!ocupado) viewModel.cancelarEdicion() }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .wrapContentWidth()
             .widthIn(max = 560.dp)
             .fillMaxWidth()
+            .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        OutlinedButton(onClick = onVolver) { Text("Volver a Inversiones") }
-        Text("Detalle de la inversión", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+        OutlinedButton(onClick = onVolver, enabled = !ocupado) { Text("Volver a Inversiones") }
+        Text(
+            if (edicion != null) "Editar inversión" else "Detalle de la inversión",
+            style = MaterialTheme.typography.headlineMedium,
+            textAlign = TextAlign.Center
+        )
         when (carga) {
             CargaInversiones.Cargando -> Text("Consultando inversiones…")
-            is CargaInversiones.Error -> ErrorConsultaInversiones(carga.mensaje, onReintentar)
+            is CargaInversiones.Error -> ErrorConsultaInversiones(
+                carga.mensaje,
+                onReintentar = { viewModel.cargarSiHaceFalta(usuario.uid) }
+            )
             is CargaInversiones.Cargada -> {
                 val inversion = carga.inversiones.find { it.id == id }
                 if (inversion == null) {
-                    Text("La inversión no está disponible.")
+                    if (estado.retirada == id) MensajeError(INVERSION_NO_EXISTE)
+                    else Text("La inversión no está disponible.")
+                } else if (edicion != null) {
+                    val avisoValoracion = if (edicion.cambiaValoracionInicial) {
+                        "Aviso: al guardar, la valoración inicial de la compra se reemplazará por el nuevo importe y fecha de compra."
+                    } else null
+
+                    FormularioInversion(
+                        estado = edicion.formulario,
+                        saldo = saldo,
+                        onNombre = viewModel::cambiarNombreEdicion,
+                        onTipo = viewModel::cambiarTipoEdicion,
+                        onTicker = viewModel::cambiarTickerEdicion,
+                        onFechaCompra = viewModel::cambiarFechaCompraEdicion,
+                        onImporteCompra = viewModel::cambiarImporteCompraEdicion,
+                        onDescontarEfectivo = viewModel::cambiarDescontarEfectivoEdicion,
+                        onReintentarSaldo = onReintentarSaldo,
+                        mostrarValoracionActual = false,
+                        avisoValoracionInicial = avisoValoracion,
+                        textoBoton = "Guardar cambios",
+                        onGuardar = {
+                            viewModel.guardarEdicion(usuario.uid, saldo, onEfectivoCambiado)
+                        }
+                    )
+                    OutlinedButton(
+                        onClick = viewModel::cancelarEdicion,
+                        enabled = !ocupado,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.small
+                    ) { Text("Cancelar edición") }
                 } else {
+                    if (estado.actualizada?.id == id) {
+                        Text(
+                            "Cambios guardados.",
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        )
+                    }
                     val valorActual = inversion.valorActualCentimos.toBigInteger()
                     Column(
                         modifier = Modifier
@@ -232,7 +302,51 @@ fun DetalleInversionScreen(
                         Text(formatearEuros(inversion.importeCompraCentimos.toBigInteger()))
                         HorizontalDivider()
                         Text("Descuento de efectivo", style = MaterialTheme.typography.labelLarge)
-                        Text("Sin descuento de efectivo")
+                        Text(
+                            if (inversion.descontarEfectivo) "Descontada del saldo líquido"
+                            else "Sin descuento de efectivo"
+                        )
+                    }
+
+                    if (eliminacion is EliminacionInversion.Fallida) MensajeError(eliminacion.mensaje)
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Button(
+                            onClick = { viewModel.empezarEdicion(inversion) },
+                            enabled = !ocupado,
+                            shape = MaterialTheme.shapes.small
+                        ) { Text("Editar") }
+                        OutlinedButton(
+                            onClick = { confirmarEliminacion = true },
+                            enabled = !ocupado,
+                            shape = MaterialTheme.shapes.small,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                        ) { Text(if (eliminacion is EliminacionInversion.EnCurso) "Eliminando…" else "Eliminar") }
+                    }
+
+                    if (confirmarEliminacion) {
+                        val mensajeConfirmacion = if (inversion.descontarEfectivo) {
+                            "Se eliminará la inversión, su historial de valoraciones y se devolverán ${formatearEuros(inversion.importeCompraCentimos.toBigInteger())} al saldo líquido. No se puede deshacer."
+                        } else {
+                            "Se eliminará la inversión y su historial de valoraciones. No se puede deshacer."
+                        }
+                        AlertDialog(
+                            onDismissRequest = { confirmarEliminacion = false },
+                            title = { Text("¿Eliminar esta inversión?") },
+                            text = { Text(mensajeConfirmacion) },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        confirmarEliminacion = false
+                                        viewModel.eliminar(usuario.uid, id, onEfectivoCambiado)
+                                    },
+                                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                                ) { Text("Eliminar") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { confirmarEliminacion = false }) { Text("Cancelar") }
+                            }
+                        )
                     }
 
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -243,7 +357,9 @@ fun DetalleInversionScreen(
                         } else {
                             for (valoracion in valoracionesOrdenadas) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
