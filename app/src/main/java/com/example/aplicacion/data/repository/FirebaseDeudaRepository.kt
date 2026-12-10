@@ -22,11 +22,17 @@ class FirebaseDeudaRepository(
         }
     }
 
+    // Sin conexión un set() se encola y puede aplicarse al reconectar tras pulsar Cancelar;
+    // una transacción falla inmediatamente en lugar de quedarse pendiente
     override suspend fun guardar(uid: String, centimos: Long): Long {
         require(centimos >= 0L) { "La deuda no puede ser negativa." }
         return llamadaRemota {
-            referencia(uid).set(mapOf(CAMPO_CENTIMOS to centimos)).await()
-            centimos
+            val ref = referencia(uid)
+            firestore.runTransaction { transaccion ->
+                transaccion.get(ref)
+                transaccion.set(ref, mapOf(CAMPO_CENTIMOS to centimos))
+                centimos
+            }.await()
         }
     }
 

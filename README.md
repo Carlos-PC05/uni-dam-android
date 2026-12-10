@@ -204,6 +204,31 @@ rechazados (compra con descuento sin tocar el efectivo, descuento sin la compra,
 otro importe o sin subir la versión, compra sin su valoración inicial),
 el reintento y que otra cuenta no pueda descontar.
 
+## Demostración de T11 (deuda y patrimonio neto)
+
+Usa una cuenta de prueba nueva y repite los pasos de la demostración de T08 para
+tener **900,00 €** de efectivo disponible (saldo inicial de **1.000,00 €**,
+ingresos de **500,00 €**, gastos de **200,00 €** y una inversión descontada de
+**400,00 €**).
+
+1. En **Inversiones**, actualiza la valoración de la inversión a **450,00 €** (o
+   registra una segunda inversión sin descontar por **50,00 €**) para que el
+   valor total de inversiones sea **450,00 €**.
+2. En **Inicio**, pulsa **Actualizar deuda**, introduce **100,00** y guarda.
+   Comprueba en el desglose y en la tarjeta superior que:
+   - Efectivo disponible: **900,00 €**
+   - Valor de inversiones: **450,00 €**
+   - Deuda total: **100,00 €**
+   - Patrimonio neto: **1.250,00 €** ($900 + 450 - 100$).
+3. En **Movimientos**, registra un gasto de **40,00 €** (por ejemplo, pago de
+   una cuota). Vuelve a **Inicio** y comprueba que el efectivo disponible baja a
+   **860,00 €** y el patrimonio neto a **1.210,00 €**, mientras la deuda total
+   conserva **100,00 €** hasta editarla manualmente con **Actualizar deuda** (por
+   ejemplo, a **60,00 €** o **0,00 €**).
+4. Desconecta la red, abre **Actualizar deuda**, escribe un importe nuevo y
+   pulsa **Guardar deuda**: aparece el error de conexión sin quedarse la
+   escritura en cola al reconectar tras pulsar **Cancelar**.
+
 ## Integración continua
 
 Los PR hacia `main` ejecutan compilación, pruebas unitarias, Android Lint y

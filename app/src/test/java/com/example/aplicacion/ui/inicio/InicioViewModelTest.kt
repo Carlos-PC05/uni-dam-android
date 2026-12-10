@@ -531,16 +531,23 @@ class InicioViewModelTest {
     }
 
     @Test
-    fun recargarTotalesTrasUnaCompraDescontadaRestaDelEfectivo() = runTest {
+    fun recargarTotalesMarcaPendienteMientrasConsultaYRestaAlConfirmar() = runTest {
         cargarConSaldo(130000)
         advanceUntilIdle()
 
-        // Inversiones guarda una compra de 400 € descontada y avisa a Inicio
+        val servidor = CompletableDeferred<Unit>()
+        efectivo.esperaServidor = servidor
         efectivo.descuentos = 40000
+
         viewModel.recargarTotales("ana")
+        assertTrue(cargado().recargandoTotales)
+
+        servidor.complete(Unit)
         advanceUntilIdle()
 
         val estado = cargado()
+        assertFalse(estado.recargandoTotales)
+        assertFalse(estado.totalesPendientes)
         assertEquals(40000L, estado.descuentos)
         val mostrado = resumirEfectivo(estado.saldo, emptyList(), YearMonth.from(hoy), estado.ajustes, estado.descuentos)
         assertEquals(90000L.toBigInteger(), mostrado.efectivo)
@@ -622,21 +629,51 @@ class InicioViewModelTest {
     }
 
     @Test
-    fun falloAlCargarDeudaMuestraErrorYPermiteReintentar() = runTest {
+    fun falloAlCargarDeudaNoBloqueaInicioYPermiteReintentarDeuda() = runTest {
         repositorio.guardados["ana"] = SaldoInicial(90000, fechaSaldo)
         deuda.errorCarga = ErrorRemoto("Error al consultar deuda")
 
         viewModel.cargarSiHaceFalta("ana")
         advanceUntilIdle()
 
-        assertEquals(InicioUiState.ErrorCarga("Error al consultar deuda"), viewModel.estado.value)
+        val conError = cargado()
+        assertEquals(SaldoInicial(90000, fechaSaldo), conError.saldo)
+        assertEquals("Error al consultar deuda", conError.errorDeuda)
+        assertFalse(conError.cargandoDeuda)
 
         deuda.errorCarga = null
         deuda.guardados["ana"] = 25000L
-        viewModel.reintentar("ana")
+        viewModel.reintentarDeuda("ana")
         advanceUntilIdle()
 
-        assertEquals(25000L, cargado().deudaCentimos)
+        val recuperado = cargado()
+        assertEquals(25000L, recuperado.deudaCentimos)
+        assertNull(recuperado.errorDeuda)
+        assertFalse(recuperado.cargandoDeuda)
+    }
+
+    @Test
+    fun falloAlConsultarDeudaTrasGuardarSaldoInicialNoRevierteElSaldoConfirmado() = runTest {
+        cargarSinSaldo()
+        advanceUntilIdle()
+        deuda.errorCarga = ErrorRemoto("Error al consultar deuda")
+
+        viewModel.cambiarImporte("1000")
+        viewModel.guardar("ana")
+        advanceUntilIdle()
+
+        val estado = cargado()
+        assertEquals(SaldoInicial(100000L, hoy), estado.saldo)
+        assertEquals(1, repositorio.llamadasGuardado)
+        assertEquals("Error al consultar deuda", estado.errorDeuda)
+
+        deuda.errorCarga = null
+        deuda.guardados["ana"] = 10000L
+        viewModel.reintentarDeuda("ana")
+        advanceUntilIdle()
+
+        assertEquals(10000L, cargado().deudaCentimos)
+        assertNull(cargado().errorDeuda)
     }
 
     @Test
