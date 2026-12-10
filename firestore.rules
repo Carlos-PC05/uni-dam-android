@@ -35,6 +35,13 @@ service cloud.firestore {
         && hastaHoy(datos.dia);
     }
 
+    function deudaValida() {
+      let datos = request.resource.data;
+      return datos.keys().hasOnly(['centimos'])
+        && datos.centimos is int
+        && datos.centimos >= 0;
+    }
+
     function movimientoValido(uid, id) {
       let datos = request.resource.data;
       let saldo = /databases/$(database)/documents/usuarios/$(uid)/efectivo/saldoInicial;
@@ -231,6 +238,13 @@ service cloud.firestore {
       allow get: if esPropietario(uid);
       allow create: if esPropietario(uid) && saldoValido();
       allow update: if esPropietario(uid) && correccionSaldoValida() && subeVersion(uid);
+    }
+
+    // DEUDA TOTAL MANUAL: UN ÚNICO DOCUMENTO POR USUARIO; NO SE BORRA
+    match /usuarios/{uid}/deuda/total {
+      allow get: if esPropietario(uid);
+      allow create, update: if esPropietario(uid) && deudaValida();
+      allow delete: if false;
     }
 
     // VERSIÓN Y SUMA DE AJUSTES; NO SE BORRA

@@ -2,15 +2,16 @@ package com.example.aplicacion.ui.inicio
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.aplicacion.data.repository.DeudaRepository
 import com.example.aplicacion.data.repository.EfectivoRepository
 import com.example.aplicacion.data.repository.ErrorRemoto
 import com.example.aplicacion.data.repository.SaldoRepository
 import com.example.aplicacion.data.repository.TotalesEfectivo
+import com.example.aplicacion.domain.efectivo.Movimiento
+import com.example.aplicacion.domain.efectivo.SaldoInicial
 import com.example.aplicacion.domain.efectivo.parsearCentimos
 import com.example.aplicacion.domain.efectivo.textoImporte
 import com.example.aplicacion.domain.efectivo.validarImporte
-import com.example.aplicacion.domain.efectivo.Movimiento
-import com.example.aplicacion.domain.efectivo.SaldoInicial
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import java.util.UUID
@@ -23,9 +24,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class OperacionEfectivo { CORREGIR_SALDO, AJUSTAR_EFECTIVO }
+enum class OperacionEfectivo { CORREGIR_SALDO, AJUSTAR_EFECTIVO, ACTUALIZAR_DEUDA }
 
-// Formulario con importe y signo para corregir el saldo inicial o ajustar el efectivo
+// Formulario con importe y signo para corregir el saldo inicial, ajustar el efectivo o actualizar la deuda
 data class FormularioEfectivo(
     val operacion: OperacionEfectivo,
     val importe: String = "",
@@ -51,7 +52,13 @@ sealed interface InicioUiState {
         val ajustes: Long = 0,
         // Compras de inversiones descontadas, en céntimos: restan del efectivo, no del flujo
         val descuentos: Long = 0,
-        // true si no se pudo releer el efectivo tras una compra descontada: se avisa y se reintenta
+        // Deuda total manual en céntimos (>= 0): resta del patrimonio neto, no toca el efectivo
+        val deudaCentimos: Long = 0,
+        val cargandoDeuda: Boolean = false,
+        val errorDeuda: String? = null,
+        // true mientras se releen los totales tras una compra descontada (evita mostrar patrimonio inflado)
+        val recargandoTotales: Boolean = false,
+        // true si falló la relectura del efectivo tras una compra descontada: se avisa y se reintenta
         val totalesPendientes: Boolean = false,
         val formulario: FormularioEfectivo? = null,
         val confirmada: OperacionEfectivo? = null
@@ -62,12 +69,16 @@ sealed interface InicioUiState {
 class InicioViewModel internal constructor(
     private val repositorio: SaldoRepository,
     private val efectivo: EfectivoRepository,
+    private val deuda: DeudaRepository,
     private val hoy: () -> LocalDate
 ) : ViewModel() {
 
     @Inject
-    constructor(repositorio: SaldoRepository, efectivo: EfectivoRepository) :
-        this(repositorio, efectivo, { LocalDate.now() })
+    constructor(
+        repositorio: SaldoRepository,
+        efectivo: EfectivoRepository,
+        deuda: DeudaRepository
+    ) : this(repositorio, efectivo, deuda, { LocalDate.now() })
 
     private val _estado = MutableStateFlow<InicioUiState>(InicioUiState.Cargando)
     val estado: StateFlow<InicioUiState> = _estado.asStateFlow()
@@ -76,6 +87,7 @@ class InicioViewModel internal constructor(
     private var trabajoCarga: Job? = null
     private var trabajoGuardado: Job? = null
     private var trabajoTotales: Job? = null
+    private var trabajoDeuda: Job? = null
 
     // Se conserva entre reintentos del mismo ajuste para no aplicarlo dos veces
     private var idAjuste = UUID.randomUUID().toString()
@@ -83,8 +95,10 @@ class InicioViewModel internal constructor(
     /** Carga el saldo solo si aún no se ha iniciado para [uid], evitando recargas al rotar o cambiar de pestaña. */
     fun cargarSiHaceFalta(uid: String) {
         if (uid == uidActual) {
+            val cargado = _estado.value as? InicioUiState.Cargado
             // Al volver a Inicio se reintenta la lectura que quedó pendiente tras una compra
-            if ((_estado.value as? InicioUiState.Cargado)?.totalesPendientes == true) recargarTotales(uid)
+            if (cargado?.totalesPendientes == true) recargarTotales(uid)
+            if (cargado?.errorDeuda != null) reintentarDeuda(uid)
             return
         }
         iniciarCarga(uid)
@@ -98,10 +112,41 @@ class InicioViewModel internal constructor(
         iniciarCarga(uid)
     }
 
+    /** Reintenta únicamente la consulta de la deuda total sin bloquear ni recargar el efectivo. */
+    fun reintentarDeuda(uid: String) {
+        if (uid != uidActual || _estado.value !is InicioUiState.Cargado) return
+        trabajoDeuda?.cancel()
+        _estado.update {
+            (it as? InicioUiState.Cargado)?.copy(cargandoDeuda = true, errorDeuda = null) ?: it
+        }
+        trabajoDeuda = viewModelScope.launch {
+            try {
+                val deudaGuardada = deuda.cargar(uid)
+                if (uid != uidActual) return@launch
+                _estado.update {
+                    (it as? InicioUiState.Cargado)?.copy(
+                        deudaCentimos = deudaGuardada,
+                        cargandoDeuda = false,
+                        errorDeuda = null
+                    ) ?: it
+                }
+            } catch (e: ErrorRemoto) {
+                if (uid != uidActual) return@launch
+                _estado.update {
+                    (it as? InicioUiState.Cargado)?.copy(
+                        cargandoDeuda = false,
+                        errorDeuda = e.mensaje
+                    ) ?: it
+                }
+            }
+        }
+    }
+
     private fun iniciarCarga(uid: String) {
         trabajoCarga?.cancel()
         trabajoGuardado?.cancel()
         trabajoTotales?.cancel()
+        trabajoDeuda?.cancel()
         uidActual = uid
         _estado.value = InicioUiState.Cargando
         trabajoCarga = viewModelScope.launch {
@@ -109,10 +154,16 @@ class InicioViewModel internal constructor(
                 val saldo = repositorio.cargar(uid)
                 val totales = if (saldo == null) TotalesEfectivo() else efectivo.cargarTotales(uid)
                 if (uid != uidActual) return@launch
-                _estado.value = if (saldo == null) {
-                    InicioUiState.Formulario()
+                if (saldo == null) {
+                    _estado.value = InicioUiState.Formulario()
                 } else {
-                    InicioUiState.Cargado(saldo, totales.ajustes, totales.descuentos)
+                    _estado.value = InicioUiState.Cargado(
+                        saldo = saldo,
+                        ajustes = totales.ajustes,
+                        descuentos = totales.descuentos,
+                        cargandoDeuda = true
+                    )
+                    reintentarDeuda(uid)
                 }
             } catch (e: ErrorRemoto) {
                 if (uid != uidActual) return@launch
@@ -123,12 +174,15 @@ class InicioViewModel internal constructor(
 
     /**
      * Vuelve a leer ajustes y descuentos del servidor tras una compra descontada en Inversiones.
-     * No pasa por Cargando. Si falla, la compra sigue guardada, pero Inicio marca el efectivo
-     * como pendiente de actualizar hasta que una nueva lectura funcione.
+     * No pasa por Cargando. Mientras dura la consulta (o si falla), Inicio marca el patrimonio
+     * como pendiente de actualizar para no mostrar el efectivo antiguo junto a la inversión nueva.
      */
     fun recargarTotales(uid: String) {
         if (uid != uidActual || _estado.value !is InicioUiState.Cargado) return
         trabajoTotales?.cancel()
+        _estado.update {
+            (it as? InicioUiState.Cargado)?.copy(recargandoTotales = true) ?: it
+        }
         trabajoTotales = viewModelScope.launch {
             try {
                 val totales = efectivo.cargarTotales(uid)
@@ -137,12 +191,18 @@ class InicioViewModel internal constructor(
                     (it as? InicioUiState.Cargado)?.copy(
                         ajustes = totales.ajustes,
                         descuentos = totales.descuentos,
+                        recargandoTotales = false,
                         totalesPendientes = false
                     ) ?: it
                 }
             } catch (e: ErrorRemoto) {
                 if (uid != uidActual) return@launch
-                _estado.update { (it as? InicioUiState.Cargado)?.copy(totalesPendientes = true) ?: it }
+                _estado.update {
+                    (it as? InicioUiState.Cargado)?.copy(
+                        recargandoTotales = false,
+                        totalesPendientes = true
+                    ) ?: it
+                }
             }
         }
     }
@@ -159,7 +219,21 @@ class InicioViewModel internal constructor(
                     errorGuardado = null
                 )
                 actual is InicioUiState.Cargado -> actual.conFormulario {
-                    copy(importe = importe, negativo = tieneSignoNegativo || negativo, errorImporte = null, errorGuardado = null)
+                    if (operacion == OperacionEfectivo.ACTUALIZAR_DEUDA) {
+                        copy(
+                            importe = valor,
+                            negativo = false,
+                            errorImporte = null,
+                            errorGuardado = null
+                        )
+                    } else {
+                        copy(
+                            importe = importe,
+                            negativo = tieneSignoNegativo || negativo,
+                            errorImporte = null,
+                            errorGuardado = null
+                        )
+                    }
                 }
                 else -> actual
             }
@@ -172,7 +246,11 @@ class InicioViewModel internal constructor(
                 actual is InicioUiState.Formulario && !actual.guardando ->
                     actual.copy(negativo = negativo, errorImporte = null, errorGuardado = null)
                 actual is InicioUiState.Cargado -> actual.conFormulario {
-                    copy(negativo = negativo, errorImporte = null, errorGuardado = null)
+                    if (operacion == OperacionEfectivo.ACTUALIZAR_DEUDA) {
+                        this
+                    } else {
+                        copy(negativo = negativo, errorImporte = null, errorGuardado = null)
+                    }
                 }
                 else -> actual
             }
@@ -199,7 +277,9 @@ class InicioViewModel internal constructor(
             try {
                 val confirmado = repositorio.crear(uid, SaldoInicial(centimosConSigno, hoy()))
                 if (uid != uidActual) return@launch
-                _estado.value = InicioUiState.Cargado(confirmado)
+                // Confirmar el saldo en cuanto termina su escritura; la deuda se carga aparte
+                _estado.value = InicioUiState.Cargado(confirmado, cargandoDeuda = true)
+                reintentarDeuda(uid)
             } catch (e: ErrorRemoto) {
                 if (uid != uidActual) return@launch
                 _estado.update { actual ->
@@ -213,9 +293,9 @@ class InicioViewModel internal constructor(
         }
     }
 
-    // CORREGIR SALDO INICIAL Y AJUSTAR EFECTIVO
+    // CORREGIR SALDO INICIAL, AJUSTAR EFECTIVO Y ACTUALIZAR DEUDA
 
-    /** Abre la corrección con el importe actual, o el ajuste vacío para indicar el efectivo real. */
+    /** Abre la corrección con el importe actual, el ajuste vacío o la deuda con su valor actual. */
     fun abrir(operacion: OperacionEfectivo) {
         val actual = _estado.value as? InicioUiState.Cargado ?: return
         if (actual.formulario?.guardando == true) return
@@ -226,6 +306,11 @@ class InicioViewModel internal constructor(
                 negativo = actual.saldo.centimos < 0
             )
             OperacionEfectivo.AJUSTAR_EFECTIVO -> FormularioEfectivo(operacion)
+            OperacionEfectivo.ACTUALIZAR_DEUDA -> FormularioEfectivo(
+                operacion = operacion,
+                importe = textoImporte(actual.deudaCentimos),
+                negativo = false
+            )
         }
         idAjuste = UUID.randomUUID().toString()
         _estado.value = actual.copy(formulario = formulario, confirmada = null)
@@ -250,6 +335,12 @@ class InicioViewModel internal constructor(
         val centimos = parsearCentimos(formulario.importe)
         if (errorImporte != null || centimos == null) {
             _estado.value = actual.copy(formulario = formulario.copy(errorImporte = errorImporte))
+            return
+        }
+        if (formulario.operacion == OperacionEfectivo.ACTUALIZAR_DEUDA && (centimos < 0L || formulario.negativo)) {
+            _estado.value = actual.copy(
+                formulario = formulario.copy(errorImporte = "La deuda debe ser cero o un importe positivo.")
+            )
             return
         }
         val centimosConSigno = conSigno(centimos, formulario.negativo)
@@ -277,7 +368,22 @@ class InicioViewModel internal constructor(
                                     ajustes = confirmado.ajustes,
                                     descuentos = confirmado.descuentos,
                                     // El ajuste trae del servidor los descuentos al día
+                                    recargandoTotales = false,
                                     totalesPendientes = false
+                                )
+                                .confirmar(formulario.operacion) ?: it
+                        }
+                    }
+                    OperacionEfectivo.ACTUALIZAR_DEUDA -> {
+                        val deudaConfirmada = deuda.guardar(uid, centimos)
+                        if (uid != uidActual) return@launch
+                        trabajoDeuda?.cancel()
+                        _estado.update {
+                            (it as? InicioUiState.Cargado)
+                                ?.copy(
+                                    deudaCentimos = deudaConfirmada,
+                                    cargandoDeuda = false,
+                                    errorDeuda = null
                                 )
                                 .confirmar(formulario.operacion) ?: it
                         }

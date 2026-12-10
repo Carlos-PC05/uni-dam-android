@@ -1,8 +1,10 @@
-﻿package com.example.aplicacion.di
+package com.example.aplicacion.di
 
 import com.example.aplicacion.data.repository.AuthRepository
+import com.example.aplicacion.data.repository.DeudaRepository
 import com.example.aplicacion.data.repository.EfectivoRepository
 import com.example.aplicacion.data.repository.FirebaseAuthRepository
+import com.example.aplicacion.data.repository.FirebaseDeudaRepository
 import com.example.aplicacion.data.repository.FirebaseEfectivoRepository
 import com.example.aplicacion.data.repository.FirebaseInversionesRepository
 import com.example.aplicacion.data.repository.FirebaseMovimientosRepository
@@ -24,16 +26,11 @@ object FirebaseModule {
 
     @Provides
     @Singleton
-    fun proveerAuth(): FirebaseAuth {
-        return FirebaseAuth.getInstance()
-    }
+    fun proveerFirebaseAuth(): FirebaseAuth = FirebaseAuth.getInstance()
 
     @Provides
     @Singleton
-    fun proveerFirestore(): FirebaseFirestore {
-        // Configurada en AplicacionApp.onCreate
-        return FirebaseFirestore.getInstance()
-    }
+    fun proveerFirebaseFirestore(): FirebaseFirestore = FirebaseFirestore.getInstance()
 
     @Provides
     @Singleton
@@ -67,5 +64,11 @@ object FirebaseModule {
     @Singleton
     fun proveerInversionesRepository(firestore: FirebaseFirestore): InversionesRepository {
         return FirebaseInversionesRepository(firestore)
+    }
+
+    @Provides
+    @Singleton
+    fun proveerDeudaRepository(firestore: FirebaseFirestore): DeudaRepository {
+        return FirebaseDeudaRepository(firestore)
     }
 }

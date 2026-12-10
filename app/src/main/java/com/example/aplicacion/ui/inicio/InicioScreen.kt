@@ -16,10 +16,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,11 +38,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.aplicacion.domain.efectivo.ResumenEfectivo
-import com.example.aplicacion.domain.efectivo.resumirEfectivo
-import com.example.aplicacion.domain.efectivo.Movimiento
-import com.example.aplicacion.domain.efectivo.SaldoInicial
 import com.example.aplicacion.domain.acceso.Usuario
+import com.example.aplicacion.domain.efectivo.Movimiento
+import com.example.aplicacion.domain.efectivo.ResumenEfectivo
+import com.example.aplicacion.domain.efectivo.ResumenPatrimonio
+import com.example.aplicacion.domain.efectivo.SaldoInicial
+import com.example.aplicacion.domain.efectivo.resumirEfectivo
+import com.example.aplicacion.domain.efectivo.resumirPatrimonio
 import com.example.aplicacion.ui.componentes.BotonPrincipal
 import com.example.aplicacion.ui.componentes.CampoTexto
 import com.example.aplicacion.ui.componentes.MensajeError
@@ -50,6 +53,7 @@ import com.example.aplicacion.ui.componentes.SelectorMes
 import com.example.aplicacion.ui.componentes.formatearEuros
 import com.example.aplicacion.ui.componentes.formatearEurosConSigno
 import com.example.aplicacion.ui.componentes.formatearFecha
+import com.example.aplicacion.ui.inversiones.CargaInversiones
 import com.example.aplicacion.ui.movimientos.CargaMovimientos
 import com.example.aplicacion.ui.theme.CifraEfectivo
 import com.example.aplicacion.ui.theme.FondoEfectivo
@@ -57,14 +61,20 @@ import com.example.aplicacion.ui.theme.FondoEfectivoFinal
 import com.example.aplicacion.ui.theme.colorImportePositivo
 import java.time.YearMonth
 
+// Color claro de error con contraste > 6,5:1 sobre el degradado verde oscuro (#00482F..#006642)
+private val CifraPatrimonioNegativo = Color(0xFFFFB4AB)
+
 @Composable
 fun InicioScreen(
     usuario: Usuario,
     estado: InicioUiState,
     viewModel: InicioViewModel,
     movimientos: CargaMovimientos,
+    inversiones: CargaInversiones,
     onIrAMovimientos: () -> Unit,
+    onIrAInversiones: () -> Unit,
     onReintentarMovimientos: () -> Unit,
+    onReintentarInversiones: () -> Unit,
     onMovimientosConfirmados: (List<Movimiento>) -> Unit
 ) {
     Column(
@@ -83,18 +93,34 @@ fun InicioScreen(
 
         when (estado) {
             is InicioUiState.Cargado -> when (movimientos) {
-                CargaMovimientos.Cargando -> Text("Consultando movimientos…")
+                is CargaMovimientos.Cargando -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator()
+                        Text("Consultando tu patrimonio…")
+                    }
+                }
                 is CargaMovimientos.Error -> {
                     MensajeError(movimientos.mensaje)
                     Button(onClick = onReintentarMovimientos) { Text("Reintentar") }
                 }
                 is CargaMovimientos.Cargada -> {
-                    ResumenEfectivo(estado.saldo, movimientos.movimientos, estado.ajustes, estado.descuentos, onIrAMovimientos)
+                    ResumenInicio(
+                        estado = estado,
+                        movimientos = movimientos.movimientos,
+                        inversiones = inversiones,
+                        onIrAMovimientos = onIrAMovimientos,
+                        onIrAInversiones = onIrAInversiones,
+                        onReintentarInversiones = onReintentarInversiones,
+                        onReintentarDeuda = { viewModel.reintentarDeuda(usuario.uid) }
+                    )
                     if (estado.totalesPendientes) {
                         MensajeError("El efectivo está pendiente de actualizar con tu última compra descontada.")
                         Button(onClick = { viewModel.recargarTotales(usuario.uid) }) { Text("Actualizar") }
                     }
-                    OperacionesEfectivo(
+                    OperacionesInicio(
                         estado = estado,
                         movimientos = movimientos.movimientos,
                         onAbrir = viewModel::abrir,
@@ -129,30 +155,76 @@ fun InicioScreen(
 }
 
 @Composable
-private fun ResumenEfectivo(
-    saldo: SaldoInicial,
+private fun ResumenInicio(
+    estado: InicioUiState.Cargado,
     movimientos: List<Movimiento>,
-    ajustes: Long,
-    descuentos: Long,
-    onIrAMovimientos: () -> Unit
+    inversiones: CargaInversiones,
+    onIrAMovimientos: () -> Unit,
+    onIrAInversiones: () -> Unit,
+    onReintentarInversiones: () -> Unit,
+    onReintentarDeuda: () -> Unit
 ) {
     var mesGuardado by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     val mes = YearMonth.parse(mesGuardado)
-    val resumen = remember(saldo, movimientos, mes, ajustes, descuentos) {
-        resumirEfectivo(saldo, movimientos, mes, ajustes, descuentos)
+    val resumenEfectivo = remember(estado.saldo, movimientos, mes, estado.ajustes, estado.descuentos) {
+        resumirEfectivo(estado.saldo, movimientos, mes, estado.ajustes, estado.descuentos)
     }
+    val listaInversiones = (inversiones as? CargaInversiones.Cargada)?.inversiones.orEmpty()
+    val patrimonio = remember(resumenEfectivo.efectivo, listaInversiones, estado.deudaCentimos) {
+        resumirPatrimonio(resumenEfectivo.efectivo, listaInversiones, estado.deudaCentimos)
+    }
+
+    val efectivoPendiente = estado.totalesPendientes || estado.recargandoTotales
+    val inversionesPendientes = inversiones is CargaInversiones.Cargando
+    val deudaPendiente = estado.cargandoDeuda
+    val errorInversiones = (inversiones as? CargaInversiones.Error)?.mensaje
+    val errorDeuda = estado.errorDeuda
+    val patrimonioDisponible = !efectivoPendiente &&
+        inversiones is CargaInversiones.Cargada &&
+        !deudaPendiente &&
+        errorDeuda == null
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val cambiarMes: (YearMonth) -> Unit = { mesGuardado = it.toString() }
         if (maxWidth >= 640.dp * LocalDensity.current.fontScale) {
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                TarjetaEfectivo(resumen, Modifier.weight(1f))
-                FlujoMensual(resumen, mes, cambiarMes, Modifier.weight(1f))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    TarjetaPatrimonio(
+                        patrimonio = patrimonio,
+                        disponible = patrimonioDisponible,
+                        pendiente = efectivoPendiente || inversionesPendientes || deudaPendiente
+                    )
+                    DesglosePatrimonio(
+                        patrimonio = patrimonio,
+                        efectivoPendiente = efectivoPendiente,
+                        inversiones = inversiones,
+                        cargandoDeuda = estado.cargandoDeuda,
+                        errorDeuda = errorDeuda,
+                        onIrAInversiones = onIrAInversiones,
+                        onReintentarInversiones = onReintentarInversiones,
+                        onReintentarDeuda = onReintentarDeuda
+                    )
+                }
+                FlujoMensual(resumenEfectivo, mes, cambiarMes, Modifier.weight(1f))
             }
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                TarjetaEfectivo(resumen)
-                FlujoMensual(resumen, mes, cambiarMes)
+            Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                TarjetaPatrimonio(
+                    patrimonio = patrimonio,
+                    disponible = patrimonioDisponible,
+                    pendiente = efectivoPendiente || inversionesPendientes || deudaPendiente
+                )
+                DesglosePatrimonio(
+                    patrimonio = patrimonio,
+                    efectivoPendiente = efectivoPendiente,
+                    inversiones = inversiones,
+                    cargandoDeuda = estado.cargandoDeuda,
+                    errorDeuda = errorDeuda,
+                    onIrAInversiones = onIrAInversiones,
+                    onReintentarInversiones = onReintentarInversiones,
+                    onReintentarDeuda = onReintentarDeuda
+                )
+                FlujoMensual(resumenEfectivo, mes, cambiarMes)
             }
         }
     }
@@ -162,21 +234,156 @@ private fun ResumenEfectivo(
 }
 
 @Composable
-private fun TarjetaEfectivo(resumen: ResumenEfectivo, modifier: Modifier = Modifier) {
+private fun TarjetaPatrimonio(
+    patrimonio: ResumenPatrimonio,
+    disponible: Boolean,
+    pendiente: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colorCifra = when {
+        !disponible -> CifraEfectivo
+        patrimonio.patrimonioNeto.signum() < 0 -> CifraPatrimonioNegativo
+        else -> CifraEfectivo
+    }
+    val textoCifra = when {
+        disponible -> formatearEuros(patrimonio.patrimonioNeto)
+        pendiente -> "Pendiente…"
+        else -> "No disponible"
+    }
     Column(
-        modifier = modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
             .background(Brush.horizontalGradient(listOf(FondoEfectivo, FondoEfectivoFinal)))
-            .padding(horizontal = 24.dp, vertical = 28.dp),
+            .padding(horizontal = 24.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text("Efectivo disponible", style = MaterialTheme.typography.bodyMedium, color = Color.White)
+        Text("Patrimonio neto", style = MaterialTheme.typography.bodyMedium, color = Color.White)
         Text(
-            formatearEuros(resumen.efectivo),
+            textoCifra,
             style = MaterialTheme.typography.displaySmall,
-            color = CifraEfectivo,
+            color = colorCifra,
             textAlign = TextAlign.Center
         )
+        Text(
+            "Efectivo + inversiones − deuda",
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.85f),
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun DesglosePatrimonio(
+    patrimonio: ResumenPatrimonio,
+    efectivoPendiente: Boolean,
+    inversiones: CargaInversiones,
+    cargandoDeuda: Boolean,
+    errorDeuda: String?,
+    onIrAInversiones: () -> Unit,
+    onReintentarInversiones: () -> Unit,
+    onReintentarDeuda: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            FilaPatrimonio(
+                etiqueta = "Efectivo disponible",
+                valor = if (efectivoPendiente) "Pendiente…" else formatearEuros(patrimonio.efectivo),
+                colorValor = if (!efectivoPendiente && patrimonio.efectivo.signum() < 0) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    Color.Unspecified
+                }
+            )
+            HorizontalDivider()
+            when (inversiones) {
+                is CargaInversiones.Cargando -> FilaPatrimonio(
+                    etiqueta = "Valor de inversiones",
+                    valor = "Consultando…"
+                )
+                is CargaInversiones.Error -> FilaPatrimonioConError(
+                    etiqueta = "Valor de inversiones",
+                    mensajeError = inversiones.mensaje,
+                    onReintentar = onReintentarInversiones
+                )
+                is CargaInversiones.Cargada -> FilaPatrimonio(
+                    etiqueta = "Valor de inversiones",
+                    valor = formatearEuros(patrimonio.inversiones)
+                )
+            }
+            HorizontalDivider()
+            when {
+                cargandoDeuda -> FilaPatrimonio(
+                    etiqueta = "Deuda total",
+                    valor = "Consultando…"
+                )
+                errorDeuda != null -> FilaPatrimonioConError(
+                    etiqueta = "Deuda total",
+                    mensajeError = errorDeuda,
+                    onReintentar = onReintentarDeuda
+                )
+                else -> FilaPatrimonio(
+                    etiqueta = "Deuda total",
+                    valor = formatearEuros(patrimonio.deuda),
+                    colorValor = if (patrimonio.deuda.signum() > 0) MaterialTheme.colorScheme.error else Color.Unspecified
+                )
+            }
+            TextButton(onClick = onIrAInversiones, modifier = Modifier.fillMaxWidth()) {
+                Text("Ver inversiones")
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilaPatrimonio(
+    etiqueta: String,
+    valor: String,
+    colorValor: Color = Color.Unspecified
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(etiqueta, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(
+            text = valor,
+            style = MaterialTheme.typography.titleMedium,
+            color = colorValor,
+            textAlign = TextAlign.End
+        )
+    }
+}
+
+@Composable
+private fun FilaPatrimonioConError(
+    etiqueta: String,
+    mensajeError: String,
+    onReintentar: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(etiqueta, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            TextButton(onClick = onReintentar) {
+                Text("Reintentar")
+            }
+        }
+        MensajeError(mensajeError)
     }
 }
 
@@ -278,9 +485,10 @@ private fun ImporteConSigno(
     }
 }
 
-// CORREGIR SALDO INICIAL Y AJUSTAR EFECTIVO
+// CORREGIR SALDO INICIAL, AJUSTAR EFECTIVO Y ACTUALIZAR DEUDA
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OperacionesEfectivo(
+private fun OperacionesInicio(
     estado: InicioUiState.Cargado,
     movimientos: List<Movimiento>,
     onAbrir: (OperacionEfectivo) -> Unit,
@@ -294,16 +502,21 @@ private fun OperacionesEfectivo(
         when (estado.confirmada) {
             OperacionEfectivo.CORREGIR_SALDO -> MensajeInformativo("Saldo inicial corregido.")
             OperacionEfectivo.AJUSTAR_EFECTIVO -> MensajeInformativo("Efectivo ajustado.")
+            OperacionEfectivo.ACTUALIZAR_DEUDA -> MensajeInformativo("Deuda total actualizada.")
             null -> Unit
         }
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OutlinedButton(onClick = { onAbrir(OperacionEfectivo.CORREGIR_SALDO) }, modifier = Modifier.weight(1f)) {
+            OutlinedButton(onClick = { onAbrir(OperacionEfectivo.ACTUALIZAR_DEUDA) }) {
+                Text("Actualizar deuda", textAlign = TextAlign.Center)
+            }
+            OutlinedButton(onClick = { onAbrir(OperacionEfectivo.CORREGIR_SALDO) }) {
                 Text("Corregir saldo inicial", textAlign = TextAlign.Center)
             }
-            OutlinedButton(onClick = { onAbrir(OperacionEfectivo.AJUSTAR_EFECTIVO) }, modifier = Modifier.weight(1f)) {
+            OutlinedButton(onClick = { onAbrir(OperacionEfectivo.AJUSTAR_EFECTIVO) }) {
                 Text("Ajustar efectivo", textAlign = TextAlign.Center)
             }
         }
@@ -326,21 +539,41 @@ private fun OperacionesEfectivo(
             Text("Efectivo calculado: ${formatearEuros(calculado)}")
             Text("Indica el efectivo que tienes de verdad; se guardará la diferencia sin contar en el flujo de caja.")
         }
+        OperacionEfectivo.ACTUALIZAR_DEUDA -> {
+            Text("Actualizar deuda total", style = MaterialTheme.typography.titleLarge)
+            Text("Indica tu deuda total actual (cero o positiva). Registrar un gasto para pagar una deuda reduce tu efectivo, pero no actualiza automáticamente esta deuda: cámbiala aquí manualmente.")
+        }
     }
 
-    ImporteConSigno(
-        importe = formulario.importe,
-        negativo = formulario.negativo,
-        errorImporte = formulario.errorImporte,
-        errorGuardado = formulario.errorGuardado,
-        guardando = formulario.guardando,
-        onCambiarImporte = onCambiarImporte,
-        onCambiarSigno = onCambiarSigno
-    )
+    if (formulario.operacion == OperacionEfectivo.ACTUALIZAR_DEUDA) {
+        CampoTexto(
+            valor = formulario.importe,
+            onCambio = onCambiarImporte,
+            etiqueta = "Deuda total (€)",
+            error = formulario.errorImporte,
+            habilitado = !formulario.guardando,
+            tipoTeclado = KeyboardType.Decimal,
+            ayuda = "Introduce 0 o un importe positivo con hasta dos decimales."
+        )
+        if (formulario.errorGuardado != null) {
+            MensajeError(formulario.errorGuardado)
+        }
+    } else {
+        ImporteConSigno(
+            importe = formulario.importe,
+            negativo = formulario.negativo,
+            errorImporte = formulario.errorImporte,
+            errorGuardado = formulario.errorGuardado,
+            guardando = formulario.guardando,
+            onCambiarImporte = onCambiarImporte,
+            onCambiarSigno = onCambiarSigno
+        )
+    }
 
     val textoGuardar = when (formulario.operacion) {
         OperacionEfectivo.CORREGIR_SALDO -> "Guardar corrección"
         OperacionEfectivo.AJUSTAR_EFECTIVO -> "Guardar ajuste"
+        OperacionEfectivo.ACTUALIZAR_DEUDA -> "Guardar deuda"
     }
     BotonPrincipal(texto = textoGuardar, cargando = formulario.guardando, onClick = onGuardar)
     TextButton(onClick = onCancelar, enabled = !formulario.guardando, modifier = Modifier.fillMaxWidth()) {
