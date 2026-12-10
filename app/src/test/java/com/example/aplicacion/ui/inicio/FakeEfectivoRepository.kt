@@ -32,6 +32,7 @@ class FakeEfectivoRepository : EfectivoRepository {
     val efectivo: Long get() = resumirEfectivo(saldo, movimientos, YearMonth.now(), ajustes, descuentos).efectivo.toLong()
 
     override suspend fun cargarTotales(uid: String): TotalesEfectivo {
+        esperaServidor?.await()
         errorTotales?.let { throw it }
         return TotalesEfectivo(ajustes, descuentos)
     }
