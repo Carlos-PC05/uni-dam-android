@@ -29,7 +29,8 @@ class InicioViewModelTest {
     private val hoy = LocalDate.of(2026, 12, 3)
     private val repositorio = FakeSaldoRepository()
     private val efectivo = FakeEfectivoRepository()
-    private val viewModel = InicioViewModel(repositorio, efectivo) { hoy }
+    private val deuda = FakeDeudaRepository()
+    private val viewModel = InicioViewModel(repositorio, efectivo, deuda) { hoy }
 
     private fun cargarSinSaldo() {
         viewModel.cargarSiHaceFalta("ana")
@@ -82,7 +83,7 @@ class InicioViewModelTest {
         )
         for ((texto, negativo, centimos) in casos) {
             val repo = FakeSaldoRepository()
-            val vm = InicioViewModel(repo, FakeEfectivoRepository()) { hoy }
+            val vm = InicioViewModel(repo, FakeEfectivoRepository(), FakeDeudaRepository()) { hoy }
             vm.cargarSiHaceFalta("ana")
             advanceUntilIdle()
 
@@ -603,5 +604,104 @@ class InicioViewModelTest {
         assertFalse(estado.totalesPendientes)
         assertEquals(40000L, estado.descuentos)
         assertEquals(-5000L, estado.ajustes)
+    }
+
+    // DEUDA TOTAL MANUAL
+
+    @Test
+    fun deudaInexistenteSeInterpretaComoCeroYSeCargaSiExiste() = runTest {
+        cargarConSaldo(90000)
+        advanceUntilIdle()
+        assertEquals(0L, cargado().deudaCentimos)
+
+        deuda.guardados["beto"] = 10000L
+        repositorio.guardados["beto"] = SaldoInicial(90000, fechaSaldo)
+        viewModel.cargarSiHaceFalta("beto")
+        advanceUntilIdle()
+        assertEquals(10000L, cargado().deudaCentimos)
+    }
+
+    @Test
+    fun falloAlCargarDeudaMuestraErrorYPermiteReintentar() = runTest {
+        repositorio.guardados["ana"] = SaldoInicial(90000, fechaSaldo)
+        deuda.errorCarga = ErrorRemoto("Error al consultar deuda")
+
+        viewModel.cargarSiHaceFalta("ana")
+        advanceUntilIdle()
+
+        assertEquals(InicioUiState.ErrorCarga("Error al consultar deuda"), viewModel.estado.value)
+
+        deuda.errorCarga = null
+        deuda.guardados["ana"] = 25000L
+        viewModel.reintentar("ana")
+        advanceUntilIdle()
+
+        assertEquals(25000L, cargado().deudaCentimos)
+    }
+
+    @Test
+    fun actualizarDeudaCeroOPositivaNoModificaEfectivoNiMovimientos() = runTest {
+        cargarConSaldo(90000)
+        advanceUntilIdle()
+
+        viewModel.abrir(OperacionEfectivo.ACTUALIZAR_DEUDA)
+        assertEquals("0,00", formulario().importe)
+        assertFalse(formulario().negativo)
+
+        viewModel.cambiarImporte("100")
+        var movimientosConfirmadosLlamado = false
+        viewModel.guardarOperacion("ana") { movimientosConfirmadosLlamado = true }
+        advanceUntilIdle()
+
+        val estado = cargado()
+        assertEquals(10000L, estado.deudaCentimos)
+        assertEquals(90000L, estado.saldo.centimos)
+        assertEquals(0L, estado.ajustes)
+        assertEquals(0L, estado.descuentos)
+        assertEquals(OperacionEfectivo.ACTUALIZAR_DEUDA, estado.confirmada)
+        assertFalse(movimientosConfirmadosLlamado)
+        assertTrue(efectivo.intentos.isEmpty())
+
+        // Actualizar deuda a cero
+        viewModel.abrir(OperacionEfectivo.ACTUALIZAR_DEUDA)
+        assertEquals("100,00", formulario().importe)
+        viewModel.cambiarImporte("0")
+        viewModel.guardarOperacion("ana")
+        advanceUntilIdle()
+
+        assertEquals(0L, cargado().deudaCentimos)
+    }
+
+    @Test
+    fun rechazaDeudaNegativaOInvalidaSinLlamarAlServidor() = runTest {
+        cargarConSaldo(90000)
+        advanceUntilIdle()
+
+        for (invalido in listOf("-50", "10,999", "")) {
+            viewModel.abrir(OperacionEfectivo.ACTUALIZAR_DEUDA)
+            viewModel.cambiarSigno(true)
+            viewModel.cambiarImporte(invalido)
+            viewModel.guardarOperacion("ana")
+
+            assertNotNull(formulario().errorImporte)
+            assertEquals(0, deuda.llamadasGuardado)
+        }
+    }
+
+    @Test
+    fun falloAlGuardarDeudaConservaElFormulario() = runTest {
+        cargarConSaldo(90000)
+        advanceUntilIdle()
+        deuda.errorGuardado = ErrorRemoto("Sin conexión")
+
+        viewModel.abrir(OperacionEfectivo.ACTUALIZAR_DEUDA)
+        viewModel.cambiarImporte("150,50")
+        viewModel.guardarOperacion("ana")
+        advanceUntilIdle()
+
+        assertEquals("Sin conexión", formulario().errorGuardado)
+        assertEquals("150,50", formulario().importe)
+        assertFalse(formulario().guardando)
+        assertEquals(0L, cargado().deudaCentimos)
     }
 }

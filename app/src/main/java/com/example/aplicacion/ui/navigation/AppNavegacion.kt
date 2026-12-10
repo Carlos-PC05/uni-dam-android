@@ -189,15 +189,20 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                 ) {
                     composable(Rutas.INICIO) { entrada ->
                         ConDatosEfectivo(entrada, usuario) { inicio, movimientos, inicioVm, movimientosVm ->
-                            InicioScreen(
-                                usuario = usuario,
-                                estado = inicio,
-                                viewModel = inicioVm,
-                                movimientos = movimientos.carga,
-                                onIrAMovimientos = { irASeccion(navController, Rutas.MOVIMIENTOS) },
-                                onReintentarMovimientos = { movimientosVm.cargarSiHaceFalta(usuario.uid) },
-                                onMovimientosConfirmados = { movimientosVm.sustituirMovimientos(usuario.uid, it) }
-                            )
+                            ConDatosInversiones(entrada, usuario) { inversiones, inversionesVm ->
+                                InicioScreen(
+                                    usuario = usuario,
+                                    estado = inicio,
+                                    viewModel = inicioVm,
+                                    movimientos = movimientos.carga,
+                                    inversiones = inversiones.carga,
+                                    onIrAMovimientos = { irASeccion(navController, Rutas.MOVIMIENTOS) },
+                                    onIrAInversiones = { irASeccion(navController, Rutas.INVERSIONES) },
+                                    onReintentarMovimientos = { movimientosVm.cargarSiHaceFalta(usuario.uid) },
+                                    onReintentarInversiones = { inversionesVm.cargarSiHaceFalta(usuario.uid) },
+                                    onMovimientosConfirmados = { movimientosVm.sustituirMovimientos(usuario.uid, it) }
+                                )
+                            }
                         }
                     }
                     composable(Rutas.MOVIMIENTOS) { entrada ->
