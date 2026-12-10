@@ -1,13 +1,10 @@
-import { after, beforeEach, test } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { deleteDoc, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
-import { assertFails, assertSucceeds, cerrar, limpiar, sesionDe } from './entorno.mjs';
+import { usarEntorno } from './entorno.mjs';
 
-beforeEach(limpiar);
-after(cerrar);
-
-const ana = () => sesionDe('ana');
-const beto = () => sesionDe('beto');
+const { ana, beto, sinSesion } = usarEntorno();
 
 test('solo el propietario lee y guarda su deuda total', async () => {
   const refAna = doc(ana(), 'usuarios/ana/deuda/total');
