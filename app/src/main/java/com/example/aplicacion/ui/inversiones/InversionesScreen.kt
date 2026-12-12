@@ -183,7 +183,8 @@ fun DetalleInversionScreen(
     val edicion = estado.edicion?.takeIf { it.id == id }
     val eliminacion = estado.eliminacion?.takeIf { it.id == id }
     val formularioValoracion = estado.valoracion?.takeIf { it.inversionId == id }
-    val ocupado = edicion?.formulario?.guardando == true || eliminacion is EliminacionInversion.EnCurso
+    val ocupado = edicion?.formulario?.guardando == true ||
+        eliminacion is EliminacionInversion.EnCurso || formularioValoracion?.guardando == true
     var confirmarEliminacion by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(eliminacion) {

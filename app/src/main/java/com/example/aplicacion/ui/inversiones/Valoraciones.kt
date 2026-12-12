@@ -5,11 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,6 +23,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.aplicacion.domain.inversiones.Inversion
 import com.example.aplicacion.domain.inversiones.Valoracion
+import com.example.aplicacion.ui.componentes.CampoTexto
 import com.example.aplicacion.ui.componentes.MensajeError
 import com.example.aplicacion.ui.componentes.formatearEuros
 import com.example.aplicacion.ui.componentes.formatearFecha
@@ -56,8 +56,9 @@ internal fun HistorialValoraciones(
                     TextButton(
                         onClick = { onEliminar(valoracion) },
                         enabled = habilitado,
-                        modifier = Modifier.semantics { contentDescription = "Eliminar valoración del $fecha" }
-                    ) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+                        modifier = Modifier.semantics { contentDescription = "Eliminar valoración del $fecha" },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    ) { Text("Eliminar") }
                 }
             }
         }
@@ -100,14 +101,13 @@ internal fun DialogoValoracion(
                             Text("Fecha · $fecha")
                         }
                     }
-                    OutlinedTextField(
-                        value = formulario.importe,
-                        onValueChange = onImporte,
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        enabled = !formulario.guardando,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        label = { Text("Valor total en euros") }
+                    CampoTexto(
+                        valor = formulario.importe,
+                        onCambio = onImporte,
+                        etiqueta = "Valor total en euros",
+                        error = null,
+                        habilitado = !formulario.guardando,
+                        tipoTeclado = KeyboardType.Decimal
                     )
                 }
                 formulario.error?.let { MensajeError(it) }

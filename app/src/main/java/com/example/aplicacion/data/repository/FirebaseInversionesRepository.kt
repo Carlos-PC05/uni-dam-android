@@ -18,6 +18,7 @@ import kotlinx.coroutines.tasks.await
 internal const val INVERSION_NO_EXISTE = "La inversión ya no existe. Puede que se haya eliminado desde otro dispositivo."
 
 class InversionNoEncontrada : ErrorRemoto(INVERSION_NO_EXISTE)
+class ConflictoValoracion(mensaje: String, val inversion: Inversion) : ErrorRemoto(mensaje)
 class HistorialValoracionesIncompatible(mensaje: String) : ErrorRemoto(mensaje)
 
 private enum class ResultadoOperacionInversion {
@@ -30,15 +31,7 @@ class FirebaseInversionesRepository(private val firestore: FirebaseFirestore) : 
 
     override suspend fun cargar(uid: String): List<Inversion> = llamadaRemota {
         val documentos = coleccionInversiones(uid).get(Source.SERVER).await().documents
-        documentos.map { doc ->
-            val valoraciones = coleccionValoraciones(uid, doc.id)
-                .get(Source.SERVER)
-                .await()
-                .documents
-                .map(::leerValoracion)
-                .sortedBy { it.fecha }
-            leerInversion(doc, valoraciones)
-        }
+        documentos.mapNotNull { cargarConHistorial(it) }
     }
 
     override suspend fun crear(uid: String, inversion: Inversion): Inversion = llamadaRemota {
@@ -178,9 +171,10 @@ class FirebaseInversionesRepository(private val firestore: FirebaseFirestore) : 
         val inversionRef = coleccionInversiones(uid).document(inversionId)
         val coleccion = coleccionValoraciones(uid, inversionId)
         val diasPrevios = cargarDiasSinIndice(inversionRef, coleccion)
-        firestore.runTransaction { transaccion ->
+        // Devuelve los conflictos para que el SDK no envuelva el error ni pierda el historial leído.
+        firestore.runTransaction<Result<Inversion>> { transaccion ->
             val documento = transaccion.get(inversionRef)
-            if (!documento.exists()) throw InversionNoEncontrada()
+            if (!documento.exists()) return@runTransaction Result.failure(InversionNoEncontrada())
             val diasRegistrados = diasRegistrados(documento) ?: diasPrevios
             val diaOriginal = cambio.original?.fecha?.toEpochDay()
             val diaNuevo = cambio.nueva?.fecha?.toEpochDay()
@@ -190,8 +184,12 @@ class FirebaseInversionesRepository(private val firestore: FirebaseFirestore) : 
                 .filter { it.exists() }.map(::leerValoracion)
             val actual = leerInversion(documento, valoraciones)
             // El SDK puede confirmar la transacción después de que expire la espera de la UI.
-            if (documento.getString("ultimaOperacionValoracion") == idOperacion) return@runTransaction actual
-            cambio.error(actual, LocalDate.now())?.let { throw ErrorRemoto(it) }
+            if (documento.getString("ultimaOperacionValoracion") == idOperacion) {
+                return@runTransaction Result.success(actual)
+            }
+            cambio.error(actual, LocalDate.now())?.let {
+                return@runTransaction Result.failure(ConflictoValoracion(it, actual))
+            }
             val actualizada = cambio.aplicar(actual)
             val diasNuevos = actualizada.valoraciones.map { it.fecha.toEpochDay() }
 
@@ -206,8 +204,8 @@ class FirebaseInversionesRepository(private val firestore: FirebaseFirestore) : 
                 val dia = nueva.fecha.toEpochDay()
                 transaccion.set(referencias.getValue(dia), mapOf("dia" to dia, "centimos" to nueva.centimos))
             }
-            actualizada
-        }.await()
+            Result.success(actualizada)
+        }.await().getOrThrow()
     }
 
     override suspend fun eliminar(uid: String, inversion: Inversion, idOperacion: String) = llamadaRemota {
@@ -269,14 +267,19 @@ class FirebaseInversionesRepository(private val firestore: FirebaseFirestore) : 
     ): List<Long> {
         val documento = inversion.get(Source.SERVER).await()
         if (!documento.exists() || documento.contains("valoracionesDias")) return emptyList()
-        return try {
-            historial.get(Source.SERVER).await().documents.map { it.id.toLong() }
-        } catch (e: FirebaseFirestoreException) {
-            if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED ||
-                inversion.get(Source.SERVER).await().exists()
-            ) throw e
-            emptyList()
-        }
+        return cargarDocumentosHistorial(inversion, historial)?.map { it.id.toLong() }.orEmpty()
+    }
+
+    private suspend fun cargarDocumentosHistorial(
+        inversion: DocumentReference,
+        historial: CollectionReference = inversion.collection("valoraciones")
+    ): List<DocumentSnapshot>? = try {
+        historial.get(Source.SERVER).await().documents
+    } catch (e: FirebaseFirestoreException) {
+        if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+            inversion.get(Source.SERVER).await().exists()
+        ) throw e
+        null
     }
 
     private fun diasRegistrados(documento: DocumentSnapshot): List<Long>? =
@@ -284,14 +287,12 @@ class FirebaseInversionesRepository(private val firestore: FirebaseFirestore) : 
 
     private suspend fun cargarUna(uid: String, inversionId: String): Inversion? {
         val doc = coleccionInversiones(uid).document(inversionId).get(Source.SERVER).await()
-        if (!doc.exists()) return null
-        val valoraciones = coleccionValoraciones(uid, inversionId)
-            .get(Source.SERVER)
-            .await()
-            .documents
-            .map(::leerValoracion)
-            .sortedBy { it.fecha }
-        return leerInversion(doc, valoraciones)
+        return if (doc.exists()) cargarConHistorial(doc) else null
+    }
+
+    private suspend fun cargarConHistorial(documento: DocumentSnapshot): Inversion? {
+        val historial = cargarDocumentosHistorial(documento.reference) ?: return null
+        return leerInversion(documento, historial.map(::leerValoracion).sortedBy { it.fecha })
     }
 
     private fun datosInversion(inversion: Inversion, valoracionesDias: List<Long>): Map<String, Any> {

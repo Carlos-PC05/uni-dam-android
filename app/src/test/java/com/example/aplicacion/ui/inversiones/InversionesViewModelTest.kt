@@ -1,7 +1,9 @@
 package com.example.aplicacion.ui.inversiones
 
 import androidx.lifecycle.SavedStateHandle
+import com.example.aplicacion.data.repository.ConflictoValoracion
 import com.example.aplicacion.data.repository.ErrorRemoto
+import com.example.aplicacion.data.repository.InversionNoEncontrada
 import com.example.aplicacion.domain.efectivo.SaldoInicial
 import com.example.aplicacion.domain.inversiones.Inversion
 import com.example.aplicacion.domain.inversiones.CambioValoracion
@@ -11,6 +13,7 @@ import com.example.aplicacion.domain.inversiones.MOTIVO_SIN_SALDO
 import com.example.aplicacion.domain.inversiones.TipoActivo
 import com.example.aplicacion.domain.inversiones.Valoracion
 import java.time.LocalDate
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -337,20 +340,84 @@ class InversionesViewModelTest {
         assertNull(vm.estado.value.valoracion)
         val actualizada = (vm.estado.value.carga as CargaInversiones.Cargada).inversiones.single()
         assertEquals(0L, actualizada.valorActualCentimos)
-        assertEquals(1, recargas)
+        assertEquals(0, recargas)
 
         vm.abrirValoracion(actualizada, actualizada.ultimaValoracion, eliminar = true)
         vm.guardarValoracion("uid-1") { recargas++ }
         advanceUntilIdle()
         val trasBorrar = (vm.estado.value.carga as CargaInversiones.Cargada).inversiones.single()
         assertEquals(40_000L, trasBorrar.valorActualCentimos)
-        assertEquals(2, recargas)
+        assertEquals(0, recargas)
+    }
+
+    @Test
+    fun reabrirTrasUnConflictoUsaLaValoracionConfirmadaPorElServidor() = runTest(dispatcher) {
+        val repo = FakeInversionesRepository()
+        val inicial = Valoracion(hoy.toEpochDay().toString(), hoy, 40_000L)
+        val inversion = Inversion("id", "Fondo", TipoActivo.FONDOS, hoy, 40_000L,
+            valoraciones = listOf(inicial))
+        repo.creadas.add(inversion)
+        val vm = InversionesViewModel(repo, SavedStateHandle()) { hoy }
+        vm.cargarSiHaceFalta("uid-1")
+        advanceUntilIdle()
+
+        vm.abrirValoracion(inversion, inicial)
+        val remota = inicial.copy(centimos = 42_000L)
+        repo.creadas[0] = inversion.copy(valoraciones = listOf(remota))
+        vm.cambiarImporteValoracion("450")
+        vm.guardarValoracion("uid-1") { error("No ha cambiado el efectivo") }
+        advanceUntilIdle()
+
+        val fresca = (vm.estado.value.carga as CargaInversiones.Cargada).inversiones.single()
+        assertEquals(remota, fresca.ultimaValoracion)
+        assertEquals("450", vm.estado.value.valoracion?.importe)
+        assertNotNull(vm.estado.value.valoracion?.error)
+
+        vm.cerrarValoracion()
+        vm.abrirValoracion(fresca, fresca.ultimaValoracion)
+        vm.cambiarImporteValoracion("450")
+        vm.guardarValoracion("uid-1") { error("No ha cambiado el efectivo") }
+        advanceUntilIdle()
+
+        assertNull(vm.estado.value.valoracion)
+        assertEquals(45_000L, repo.creadas.single().valorActualCentimos)
+    }
+
+    @Test
+    fun alDesaparecerUnaInversionSeConservaElCambioConcurrenteDeOtra() = runTest(dispatcher) {
+        val repo = FakeInversionesRepository()
+        val inicial = Valoracion(hoy.toEpochDay().toString(), hoy, 40_000L)
+        val inversion = Inversion("id", "Fondo", TipoActivo.FONDOS, hoy, 40_000L,
+            descontarEfectivo = true, valoraciones = listOf(inicial))
+        val otra = inversion.copy(id = "otra", descontarEfectivo = false)
+        repo.creadas.addAll(listOf(inversion, otra))
+        val vm = InversionesViewModel(repo, SavedStateHandle()) { hoy }
+        vm.cargarSiHaceFalta("uid-1")
+        advanceUntilIdle()
+
+        val confirmacion = CompletableDeferred<Unit>()
+        repo.esperaValoracion = confirmacion
+        vm.abrirValoracion(inversion, inicial)
+        var recargas = 0
+        vm.guardarValoracion("uid-1") { recargas++ }
+        advanceUntilIdle()
+        vm.eliminar("uid-1", otra.id)
+        advanceUntilIdle()
+        repo.creadas.remove(inversion)
+        confirmacion.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(emptyList<Inversion>(), (vm.estado.value.carga as CargaInversiones.Cargada).inversiones)
+        assertEquals(inversion.id, vm.estado.value.retirada)
+        assertNull(vm.estado.value.valoracion)
+        assertEquals(1, recargas)
     }
 
     private class FakeInversionesRepository(
         private var simularTimeoutQueGuardaEnSegundoPlano: Boolean = false
     ) : InversionesRepository {
         var errorValoracion: String? = null
+        var esperaValoracion: CompletableDeferred<Unit>? = null
         private var ultimaOperacionValoracion: String? = null
 
         override suspend fun cambiarValoracion(
@@ -359,11 +426,15 @@ class InversionesViewModelTest {
             cambio: CambioValoracion,
             idOperacion: String
         ): Inversion {
+            esperaValoracion?.await()
             val indice = creadas.indexOfFirst { it.id == inversionId }
+            if (indice < 0) throw InversionNoEncontrada()
             val inversion = creadas[indice]
             if (idOperacion == ultimaOperacionValoracion) return inversion
 
-            check(cambio.error(inversion, cambio.nueva?.fecha ?: inversion.fechaCompra) == null)
+            cambio.error(inversion, cambio.nueva?.fecha ?: inversion.fechaCompra)?.let {
+                throw ConflictoValoracion(it, inversion)
+            }
             val actualizada = cambio.aplicar(inversion)
             creadas[indice] = actualizada
             ultimaOperacionValoracion = idOperacion

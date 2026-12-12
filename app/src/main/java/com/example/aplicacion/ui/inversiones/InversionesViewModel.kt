@@ -3,6 +3,7 @@ package com.example.aplicacion.ui.inversiones
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.aplicacion.data.repository.ConflictoValoracion
 import com.example.aplicacion.data.repository.ErrorRemoto
 import com.example.aplicacion.data.repository.INVERSION_NO_EXISTE
 import com.example.aplicacion.data.repository.InversionNoEncontrada
@@ -70,7 +71,7 @@ data class EdicionInversion(
     val formulario: FormularioInversion
 ) {
     val cambiaValoracionInicial: Boolean
-        get() = parsearCentimos(formulario.importeCompra)?.let { it != original.importeCompraCentimos } == true
+        get() = parsearCentimos(formulario.importeCompra)?.let { it > 0 && it != original.importeCompraCentimos } == true
 }
 
 sealed interface EliminacionInversion {
@@ -389,7 +390,7 @@ class InversionesViewModel internal constructor(
         _estado.update { if (it.valoracion?.guardando == true) it else it.copy(valoracion = null) }
     }
 
-    fun guardarValoracion(uid: String, onValorCambiado: () -> Unit) {
+    fun guardarValoracion(uid: String, onEfectivoCambiado: () -> Unit) {
         val actual = _estado.value
         val formulario = actual.valoracion ?: return
         if (uid != uidActual || formulario.guardando) return
@@ -421,16 +422,26 @@ class InversionesViewModel internal constructor(
                         valoracion = null
                     )
                 }
-                onValorCambiado()
+            } catch (e: ConflictoValoracion) {
+                _estado.update { vigente ->
+                    val inversiones = (vigente.carga as? CargaInversiones.Cargada)?.inversiones ?: carga.inversiones
+                    vigente.copy(
+                        carga = CargaInversiones.Cargada(inversiones.map {
+                            if (it.id == e.inversion.id) e.inversion else it
+                        }),
+                        valoracion = formulario.copy(guardando = false, error = e.mensaje)
+                    )
+                }
             } catch (_: InversionNoEncontrada) {
                 _estado.update { vigente ->
+                    val inversiones = (vigente.carga as? CargaInversiones.Cargada)?.inversiones ?: carga.inversiones
                     vigente.copy(
-                        carga = CargaInversiones.Cargada(carga.inversiones.filterNot { it.id == inversion.id }),
+                        carga = CargaInversiones.Cargada(inversiones.filterNot { it.id == inversion.id }),
                         retirada = inversion.id,
                         valoracion = null
                     )
                 }
-                onValorCambiado()
+                if (inversion.descontarEfectivo) onEfectivoCambiado()
             } catch (e: ErrorRemoto) {
                 _estado.update { it.copy(valoracion = formulario.copy(guardando = false, error = e.mensaje)) }
             }
@@ -617,6 +628,7 @@ class InversionesViewModel internal constructor(
         val carga = actual.carga as? CargaInversiones.Cargada ?: return
         if (uid != uidActual) return
         if (actual.eliminacion is EliminacionInversion.EnCurso || actual.edicion?.formulario?.guardando == true) return
+        if (actual.valoracion?.let { it.inversionId == id && it.guardando } == true) return
         val inversion = carga.inversiones.find { it.id == id } ?: return
 
         val idOperacion = operacionesEliminacion.getOrPut(id) { UUID.randomUUID().toString() }
@@ -635,6 +647,7 @@ class InversionesViewModel internal constructor(
                     estadoVigente.copy(
                         carga = CargaInversiones.Cargada(listaActualizada),
                         edicion = estadoVigente.edicion?.takeUnless { ed -> ed.id == id },
+                        valoracion = estadoVigente.valoracion?.takeUnless { it.inversionId == id },
                         eliminacion = EliminacionInversion.Hecha(id)
                     )
                 }

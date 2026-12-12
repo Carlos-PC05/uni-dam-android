@@ -80,6 +80,9 @@ class CorregirInversionViewModelTest {
         vm.empezarEdicion(original)
         assertFalse(vm.estado.value.edicion!!.cambiaValoracionInicial)
 
+        vm.cambiarImporteCompraEdicion("0")
+        assertFalse(vm.estado.value.edicion!!.cambiaValoracionInicial)
+
         vm.cambiarImporteCompraEdicion("500,00")
         assertTrue(vm.estado.value.edicion!!.cambiaValoracionInicial)
 
