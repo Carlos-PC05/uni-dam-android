@@ -47,6 +47,7 @@ test('solo el propietario puede crear, consultar y listar sus inversiones', asyn
   await assertFails(deleteDoc(doc(beto(), rutaInversiones, inversionId)));
   const loteBorrado = writeBatch(db);
   loteBorrado.delete(doc(db, `${rutaInversiones}/${inversionId}/valoraciones/${compra}`));
+  loteBorrado.set(doc(db, "usuarios/ana/inversionesEliminadas", inversionId), { eliminada: true });
   loteBorrado.delete(ref);
   await assertSucceeds(loteBorrado.commit());
 });

@@ -217,6 +217,7 @@ test('eliminar inversión descontada borra valoraciones, rechaza borrado parcial
 
   // Intentar borrar el documento padre dejando la valoración inicial huérfana falla
   const borradoParcial = writeBatch(db);
+  borradoParcial.set(doc(db, "usuarios/ana/inversionesEliminadas", compraId), { eliminada: true });
   borradoParcial.delete(doc(db, rutaInversion('ana', compraId)));
   borradoParcial.set(doc(db, rutaEstado('ana')), {
     version: 2,
@@ -235,6 +236,7 @@ test('eliminar inversión descontada borra valoraciones, rechaza borrado parcial
   // Borrar inversión y todas sus valoraciones junto con el comprobante funciona
   const eliminar = writeBatch(db);
   eliminar.delete(doc(db, `${rutaInversion('ana', compraId)}/valoraciones/${diaCompra}`));
+  eliminar.set(doc(db, "usuarios/ana/inversionesEliminadas", compraId), { eliminada: true });
   eliminar.delete(doc(db, rutaInversion('ana', compraId)));
   eliminar.set(doc(db, rutaEstado('ana')), {
     version: 2,

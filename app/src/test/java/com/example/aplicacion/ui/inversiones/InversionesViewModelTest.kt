@@ -328,6 +328,8 @@ class InversionesViewModelTest {
         assertEquals(hoy, vm.estado.value.valoracion?.fecha)
         assertEquals("Sin conexión", vm.estado.value.valoracion?.error)
         assertEquals(0, recargas)
+        assertEquals(0L, repo.creadas.single().valorActualCentimos)
+        assertEquals(40_000L, (vm.estado.value.carga as CargaInversiones.Cargada).inversiones.single().valorActualCentimos)
 
         repo.errorValoracion = null
         vm.guardarValoracion("uid-1") { recargas++ }
@@ -349,12 +351,23 @@ class InversionesViewModelTest {
         private var simularTimeoutQueGuardaEnSegundoPlano: Boolean = false
     ) : InversionesRepository {
         var errorValoracion: String? = null
+        private var ultimaOperacionValoracion: String? = null
 
-        override suspend fun cambiarValoracion(uid: String, inversionId: String, cambio: CambioValoracion): Inversion {
-            errorValoracion?.let { throw ErrorRemoto(it) }
+        override suspend fun cambiarValoracion(
+            uid: String,
+            inversionId: String,
+            cambio: CambioValoracion,
+            idOperacion: String
+        ): Inversion {
             val indice = creadas.indexOfFirst { it.id == inversionId }
-            val actualizada = cambio.aplicar(creadas[indice])
+            val inversion = creadas[indice]
+            if (idOperacion == ultimaOperacionValoracion) return inversion
+
+            check(cambio.error(inversion, cambio.nueva?.fecha ?: inversion.fechaCompra) == null)
+            val actualizada = cambio.aplicar(inversion)
             creadas[indice] = actualizada
+            ultimaOperacionValoracion = idOperacion
+            errorValoracion?.let { throw ErrorRemoto(it) }
             return actualizada
         }
 

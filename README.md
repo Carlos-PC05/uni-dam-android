@@ -244,6 +244,12 @@ ingresos de **500,00 €**, gastos de **200,00 €** y una inversión descontada
    410 €. Corrige el importe de compra a 420 € y comprueba el aviso y el nuevo
    importe de la valoración inicial. La fila inicial solo ofrece edición.
 
+Publica las reglas de Firestore al distribuir esta versión. Los borrados incluyen
+una marca permanente que reserva el identificador de la inversión eliminada.
+La aplicación borra los documentos del historial en la misma transacción.
+Firestore limita el tamaño de esa transacción y sus reglas no pueden verificar
+todos los documentos de una subcolección arbitraria.
+
 ## Integración continua
 
 Los PR hacia `main` ejecutan compilación, pruebas unitarias, Android Lint y

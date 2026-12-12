@@ -109,6 +109,7 @@ data class FormularioValoracion(
     val fecha: LocalDate,
     val importe: String,
     val eliminando: Boolean,
+    val idOperacion: String = UUID.randomUUID().toString(),
     val guardando: Boolean = false,
     val error: String? = null
 )
@@ -378,10 +379,10 @@ class InversionesViewModel internal constructor(
         }
     }
 
-    fun cambiarFechaValoracion(fecha: LocalDate) = editarValoracion { copy(fecha = fecha, error = null) }
+    fun cambiarFechaValoracion(fecha: LocalDate) = editarValoracion { copy(fecha = fecha, idOperacion = UUID.randomUUID().toString(), error = null) }
 
     fun cambiarImporteValoracion(importe: String) = editarValoracion {
-        copy(importe = importe.take(LIMITE_TEXTO_IMPORTE), error = null)
+        copy(importe = importe.take(LIMITE_TEXTO_IMPORTE), idOperacion = UUID.randomUUID().toString(), error = null)
     }
 
     fun cerrarValoracion() {
@@ -412,7 +413,7 @@ class InversionesViewModel internal constructor(
         editarValoracion { copy(guardando = true, error = null) }
         trabajoValoracion = viewModelScope.launch {
             try {
-                val confirmada = repositorio.cambiarValoracion(uid, inversion.id, cambio)
+                val confirmada = repositorio.cambiarValoracion(uid, inversion.id, cambio, formulario.idOperacion)
                 _estado.update { vigente ->
                     val inversiones = (vigente.carga as? CargaInversiones.Cargada)?.inversiones ?: carga.inversiones
                     vigente.copy(

@@ -225,7 +225,7 @@ class CorregirInversionViewModelTest {
         private var fallarSiguienteEliminacion: Boolean = false,
         private val simularNoEncontradaAlActualizar: Boolean = false
     ) : InversionesRepository {
-        override suspend fun cambiarValoracion(uid: String, inversionId: String, cambio: CambioValoracion): Inversion =
+        override suspend fun cambiarValoracion(uid: String, inversionId: String, cambio: CambioValoracion, idOperacion: String): Inversion =
             error("Esta prueba no modifica valoraciones")
 
         var descuentoAcumulado: Long = items.filter { it.descontarEfectivo }.sumOf { it.importeCompraCentimos }
@@ -281,7 +281,7 @@ class CorregirInversionViewModelTest {
         val bloqueoCrear = CompletableDeferred<Unit>()
         val bloqueoEditar = CompletableDeferred<Unit>()
         val repo = object : InversionesRepository {
-            override suspend fun cambiarValoracion(uid: String, inversionId: String, cambio: CambioValoracion): Inversion =
+            override suspend fun cambiarValoracion(uid: String, inversionId: String, cambio: CambioValoracion, idOperacion: String): Inversion =
                 error("Esta prueba no modifica valoraciones")
 
             override suspend fun cargar(uid: String) = listOf(primera)
@@ -328,7 +328,7 @@ class CorregirInversionViewModelTest {
         val bloqueoCrear = CompletableDeferred<Unit>()
         val bloqueoEliminar = CompletableDeferred<Unit>()
         val repo = object : InversionesRepository {
-            override suspend fun cambiarValoracion(uid: String, inversionId: String, cambio: CambioValoracion): Inversion =
+            override suspend fun cambiarValoracion(uid: String, inversionId: String, cambio: CambioValoracion, idOperacion: String): Inversion =
                 error("Esta prueba no modifica valoraciones")
 
             override suspend fun cargar(uid: String) = listOf(primera)
@@ -370,7 +370,7 @@ class CorregirInversionViewModelTest {
         var fallarPrimeraVez = true
         val idsOperacionRecibidos = mutableListOf<String>()
         val repo = object : InversionesRepository {
-            override suspend fun cambiarValoracion(uid: String, inversionId: String, cambio: CambioValoracion): Inversion =
+            override suspend fun cambiarValoracion(uid: String, inversionId: String, cambio: CambioValoracion, idOperacion: String): Inversion =
                 error("Esta prueba no modifica valoraciones")
 
             override suspend fun cargar(uid: String) = listOf(original)

@@ -5,9 +5,11 @@ import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc, writeBa
 import { usarEntorno } from './entorno.mjs';
 
 const { ana, beto } = usarEntorno();
+const id = '11111111-2222-3333-4444-555555555555';
+const marcaEliminada = (db) => doc(db, 'usuarios/ana/inversionesEliminadas', id);
 const hoy = Math.floor(Date.now() / 86_400_000);
 const compra = hoy - 7;
-const ruta = 'usuarios/ana/inversiones/11111111-2222-3333-4444-555555555555';
+const ruta = `usuarios/ana/inversiones/${id}`;
 const inversion = (db) => doc(db, ruta);
 const valoracion = (db, dia) => doc(db, ruta, 'valoraciones', String(dia));
 
@@ -88,8 +90,34 @@ test('permite eliminar una inversión con más de tres valoraciones', async () =
   await assertFails(deleteDoc(inversion(db)));
   const borrar = writeBatch(db);
   for (const dia of dias) borrar.delete(valoracion(db, dia));
+  borrar.set(marcaEliminada(db), { eliminada: true });
   borrar.delete(inversion(db));
   await assertSucceeds(borrar.commit());
   assert.equal((await getDoc(inversion(db))).exists(), false);
   await assertFails(getDocs(collection(db, ruta, 'valoraciones')));
+});
+
+test('una inversión eliminada no puede recuperar su identificador', async () => {
+  const db = ana();
+  await crear(db);
+  await assertSucceeds(anadir(db, hoy, 0, [compra]));
+  const parcial = writeBatch(db);
+  parcial.delete(valoracion(db, compra));
+  parcial.delete(inversion(db));
+  await assertFails(parcial.commit());
+
+  const borrar = writeBatch(db);
+  borrar.delete(valoracion(db, compra));
+  borrar.delete(valoracion(db, hoy));
+  borrar.delete(inversion(db));
+  borrar.set(marcaEliminada(db), { eliminada: true });
+  await assertSucceeds(borrar.commit());
+
+  const reutilizar = writeBatch(db);
+  reutilizar.set(inversion(db), {
+    nombre: 'Otro fondo', tipo: 'FONDOS', fechaCompraDia: hoy - 1, importeCompraCentimos: 40_000,
+    descontarEfectivo: false, valoracionesDias: [hoy - 1],
+  });
+  reutilizar.set(valoracion(db, hoy - 1), { dia: hoy - 1, centimos: 40_000 });
+  await assertFails(reutilizar.commit());
 });

@@ -55,7 +55,7 @@ service cloud.firestore {
     }
 
     function camposInversionValidos(datos) {
-      return datos.keys().hasOnly(['nombre', 'tipo', 'fechaCompraDia', 'importeCompraCentimos', 'ticker', 'descontarEfectivo', 'valoracionesDias'])
+      return datos.keys().hasOnly(['nombre', 'tipo', 'fechaCompraDia', 'importeCompraCentimos', 'ticker', 'descontarEfectivo', 'valoracionesDias', 'ultimaOperacionValoracion'])
         && datos.nombre is string
         && datos.nombre.trim().size() > 0
         && datos.nombre.size() <= 80
@@ -63,6 +63,7 @@ service cloud.firestore {
         && hastaHoy(datos.fechaCompraDia)
         && datos.importeCompraCentimos is int && datos.importeCompraCentimos > 0
         && datos.descontarEfectivo is bool
+        && (!('ultimaOperacionValoracion' in datos) || esUuid(datos.ultimaOperacionValoracion))
         && (!('ticker' in datos) || (datos.tipo == 'ACCIONES' && datos.ticker is string && datos.ticker.trim().size() > 0 && datos.ticker.size() <= 15))
         && (!('valoracionesDias' in datos) || (datos.valoracionesDias is list
           && datos.valoracionesDias.size() == datos.valoracionesDias.toSet().size()
@@ -100,7 +101,7 @@ service cloud.firestore {
       return antes.fechaCompraDia != despues.fechaCompraDia
         ? altas == [despues.fechaCompraDia] && bajas == [antes.fechaCompraDia]
         : (altas.size() == 0 && bajas.size() == 0)
-          || (despues.diff(antes).affectedKeys().hasOnly(['valoracionesDias'])
+          || (despues.diff(antes).affectedKeys().hasOnly(['valoracionesDias', 'ultimaOperacionValoracion'])
             && altas.size() <= 1 && bajas.size() <= 1
             && (altas.size() == 0 || (!exists(rutaValoracion(uid, id, altas[0]))
               && existsAfter(rutaValoracion(uid, id, altas[0]))))
@@ -319,11 +320,26 @@ service cloud.firestore {
       allow delete: if esPropietario(uid) && subeVersion(uid);
     }
 
+    function rutaInversionEliminada(uid, id) {
+      return /databases/$(database)/documents/usuarios/$(uid)/inversionesEliminadas/$(id);
+    }
+
+    // Evita reutilizar un identificador eliminado aunque queden datos históricos de un cliente antiguo.
+    match /usuarios/{uid}/inversionesEliminadas/{id} {
+      allow create: if esPropietario(uid)
+        && request.resource.data == {'eliminada': true}
+        && exists(rutaInversion(uid, id))
+        && !existsAfter(rutaInversion(uid, id));
+    }
+
     match /usuarios/{uid}/inversiones/{inversionId} {
       allow read: if esPropietario(uid);
-      allow create: if esPropietario(uid) && inversionValida(uid, inversionId);
+      allow create: if esPropietario(uid)
+        && !exists(rutaInversionEliminada(uid, inversionId))
+        && inversionValida(uid, inversionId);
       allow update: if esPropietario(uid) && inversionActualizadaValida(uid, inversionId);
       allow delete: if esPropietario(uid)
+        && existsAfter(rutaInversionEliminada(uid, inversionId))
         && !existsAfter(rutaValoracion(uid, inversionId, resource.data.fechaCompraDia))
         && (!resource.data.get('descontarEfectivo', false)
           || ajusteDescuentoValido(uid, inversionId, -resource.data.importeCompraCentimos));
