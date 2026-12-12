@@ -9,6 +9,7 @@ import com.example.aplicacion.data.repository.InversionNoEncontrada
 import com.example.aplicacion.domain.efectivo.SaldoInicial
 import com.example.aplicacion.domain.efectivo.parsearCentimos
 import com.example.aplicacion.domain.efectivo.textoImporte
+import com.example.aplicacion.domain.inversiones.CambioValoracion
 import com.example.aplicacion.domain.inversiones.Inversion
 import com.example.aplicacion.domain.inversiones.InversionesRepository
 import com.example.aplicacion.domain.inversiones.LIMITE_NOMBRE_INVERSION
@@ -69,11 +70,7 @@ data class EdicionInversion(
     val formulario: FormularioInversion
 ) {
     val cambiaValoracionInicial: Boolean
-        get() {
-            val importeParseado = parsearCentimos(formulario.importeCompra)
-            return formulario.fechaCompra != original.fechaCompra ||
-                (importeParseado != null && importeParseado != original.importeCompraCentimos)
-        }
+        get() = parsearCentimos(formulario.importeCompra)?.let { it != original.importeCompraCentimos } == true
 }
 
 sealed interface EliminacionInversion {
@@ -106,6 +103,16 @@ fun SaldoParaDescuento.motivoSinDescuento(fechaCompra: LocalDate): String? = whe
     is SaldoParaDescuento.Disponible -> if (puedeDescontar(fechaCompra, saldo)) null else MOTIVO_SIN_DESCUENTO
 }
 
+data class FormularioValoracion(
+    val inversionId: String,
+    val original: Valoracion?,
+    val fecha: LocalDate,
+    val importe: String,
+    val eliminando: Boolean,
+    val guardando: Boolean = false,
+    val error: String? = null
+)
+
 data class InversionesUiState(
     val formulario: FormularioInversion,
     val carga: CargaInversiones = CargaInversiones.Cargando,
@@ -113,7 +120,8 @@ data class InversionesUiState(
     val edicion: EdicionInversion? = null,
     val actualizada: Inversion? = null,
     val eliminacion: EliminacionInversion? = null,
-    val retirada: String? = null
+    val retirada: String? = null,
+    val valoracion: FormularioValoracion? = null
 )
 
 private const val BORRADOR_INVERSION = "borradorInversion"
@@ -164,6 +172,7 @@ class InversionesViewModel internal constructor(
     private var trabajoGuardado: Job? = null
     private var trabajoEdicion: Job? = null
     private var trabajoEliminacion: Job? = null
+    private var trabajoValoracion: Job? = null
     private var idBorrador = UUID.randomUUID().toString()
     private val operacionesEliminacion = mutableMapOf<String, String>()
 
@@ -174,6 +183,7 @@ class InversionesViewModel internal constructor(
             trabajoGuardado?.cancel()
             trabajoEdicion?.cancel()
             trabajoEliminacion?.cancel()
+            trabajoValoracion?.cancel()
             operacionesEliminacion.clear()
             uidActual = uid
             val borrador = estadoGuardado.get<BorradorInversion>(BORRADOR_INVERSION)?.takeIf { it.uid == uid }
@@ -354,6 +364,85 @@ class InversionesViewModel internal constructor(
     }
 
     // EDICIÓN DE INVERSIÓN EXISTENTE
+    fun abrirValoracion(inversion: Inversion, original: Valoracion? = null, eliminar: Boolean = false) {
+        if (_estado.value.valoracion != null) return
+        if (eliminar && (original == null || original.fecha == inversion.fechaCompra)) return
+        _estado.update {
+            it.copy(valoracion = FormularioValoracion(
+                inversionId = inversion.id,
+                original = original,
+                fecha = original?.fecha ?: hoy(),
+                importe = original?.let { valor -> textoImporte(valor.centimos) }.orEmpty(),
+                eliminando = eliminar
+            ))
+        }
+    }
+
+    fun cambiarFechaValoracion(fecha: LocalDate) = editarValoracion { copy(fecha = fecha, error = null) }
+
+    fun cambiarImporteValoracion(importe: String) = editarValoracion {
+        copy(importe = importe.take(LIMITE_TEXTO_IMPORTE), error = null)
+    }
+
+    fun cerrarValoracion() {
+        _estado.update { if (it.valoracion?.guardando == true) it else it.copy(valoracion = null) }
+    }
+
+    fun guardarValoracion(uid: String, onValorCambiado: () -> Unit) {
+        val actual = _estado.value
+        val formulario = actual.valoracion ?: return
+        if (uid != uidActual || formulario.guardando) return
+        val carga = actual.carga as? CargaInversiones.Cargada ?: return
+        val inversion = carga.inversiones.find { it.id == formulario.inversionId } ?: return
+        val nueva = if (formulario.eliminando) null else {
+            val centimos = parsearCentimos(formulario.importe)?.takeIf { it >= 0 }
+            if (centimos == null) {
+                editarValoracion { copy(error = "Introduce un valor igual o superior a cero con hasta dos decimales.") }
+                return
+            }
+            Valoracion(formulario.fecha.toEpochDay().toString(), formulario.fecha, centimos)
+        }
+        val cambio = CambioValoracion(formulario.original, nueva)
+        val error = cambio.error(inversion, hoy())
+        if (error != null) {
+            editarValoracion { copy(error = error) }
+            return
+        }
+
+        editarValoracion { copy(guardando = true, error = null) }
+        trabajoValoracion = viewModelScope.launch {
+            try {
+                val confirmada = repositorio.cambiarValoracion(uid, inversion.id, cambio)
+                _estado.update { vigente ->
+                    val inversiones = (vigente.carga as? CargaInversiones.Cargada)?.inversiones ?: carga.inversiones
+                    vigente.copy(
+                        carga = CargaInversiones.Cargada(inversiones.map { if (it.id == confirmada.id) confirmada else it }),
+                        valoracion = null
+                    )
+                }
+                onValorCambiado()
+            } catch (_: InversionNoEncontrada) {
+                _estado.update { vigente ->
+                    vigente.copy(
+                        carga = CargaInversiones.Cargada(carga.inversiones.filterNot { it.id == inversion.id }),
+                        retirada = inversion.id,
+                        valoracion = null
+                    )
+                }
+                onValorCambiado()
+            } catch (e: ErrorRemoto) {
+                _estado.update { it.copy(valoracion = formulario.copy(guardando = false, error = e.mensaje)) }
+            }
+        }
+    }
+
+    private fun editarValoracion(cambio: FormularioValoracion.() -> FormularioValoracion) {
+        _estado.update { estado ->
+            val formulario = estado.valoracion?.takeUnless { it.guardando } ?: return@update estado
+            estado.copy(valoracion = formulario.cambio())
+        }
+    }
+
     fun empezarEdicion(inversion: Inversion) {
         if (uidActual == null) return
         val actual = _estado.value
@@ -412,7 +501,7 @@ class InversionesViewModel internal constructor(
     fun guardarEdicion(
         uid: String,
         saldo: SaldoParaDescuento = SaldoParaDescuento.Cargando,
-        onEfectivoCambiado: () -> Unit = {}
+        onDatosCambiados: () -> Unit = {}
     ) {
         val actual = _estado.value
         val edicion = actual.edicion ?: return
@@ -476,7 +565,11 @@ class InversionesViewModel internal constructor(
                         val confirmada = repositorio.actualizar(uid, corregida, edicion.idOperacion)
                         val descuentoAntes = if (edicion.original.descontarEfectivo) edicion.original.importeCompraCentimos else 0L
                         val descuentoDespues = if (confirmada.descontarEfectivo) confirmada.importeCompraCentimos else 0L
-                        if (descuentoAntes != descuentoDespues) onEfectivoCambiado()
+                        if (descuentoAntes != descuentoDespues ||
+                            edicion.original.valorActualCentimos != confirmada.valorActualCentimos
+                        ) {
+                            onDatosCambiados()
+                        }
 
                         _estado.update { estadoVigente ->
                             val inversionesVigentes = (estadoVigente.carga as? CargaInversiones.Cargada)?.inversiones
@@ -517,7 +610,7 @@ class InversionesViewModel internal constructor(
     fun eliminar(
         uid: String,
         id: String,
-        onEfectivoCambiado: () -> Unit = {}
+        onDatosCambiados: () -> Unit = {}
     ) {
         val actual = _estado.value
         val carga = actual.carga as? CargaInversiones.Cargada ?: return
@@ -532,7 +625,7 @@ class InversionesViewModel internal constructor(
             try {
                 repositorio.eliminar(uid, inversion, idOperacion)
                 operacionesEliminacion.remove(id)
-                if (inversion.descontarEfectivo) onEfectivoCambiado()
+                onDatosCambiados()
 
                 _estado.update { estadoVigente ->
                     val inversionesVigentes = (estadoVigente.carga as? CargaInversiones.Cargada)?.inversiones

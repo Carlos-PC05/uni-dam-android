@@ -178,7 +178,7 @@ test('actualizar fecha de compra mueve la valoración inicial y rechaza pisar o 
   // Intentar borrar silenciosamente la valoración secundaria al editar la inversión falla
   const borrarSecundaria = writeBatch(db);
   borrarSecundaria.set(doc(db, rutaInversion('ana', compraId)), {
-    nombre: 'ETF Mundial',
+    nombre: 'Otro nombre',
     tipo: 'FONDOS',
     fechaCompraDia: diaCompra,
     importeCompraCentimos: 40_000,

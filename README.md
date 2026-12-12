@@ -229,6 +229,21 @@ ingresos de **500,00 €**, gastos de **200,00 €** y una inversión descontada
    pulsa **Guardar deuda**: aparece el error de conexión sin quedarse la
    escritura en cola al reconectar tras pulsar **Cancelar**.
 
+## Demostración del historial de valoraciones
+
+1. Crea una inversión de 400 € con fecha de compra de hace tres días y activa el
+   descuento si tienes saldo inicial anterior a la compra. Abre su detalle.
+2. Añade 450 € con fecha de ayer y 0 € con fecha de hoy. Comprueba que hoy muestra
+   el valor más reciente y que el valor actual es 0 €. Intenta añadir otra
+   valoración para hoy y comprueba que se conserva el formulario con el error.
+3. Edita el importe de ayer a 460 € y elimina la valoración de hoy. Comprueba que
+   el detalle y el listado muestran 460 €. En Inicio, comprueba el patrimonio y
+   verifica que el efectivo sigue mostrando la misma cantidad.
+4. Edita la valoración inicial a 410 €. Desde la compra, adelanta su fecha un día
+   sin alcanzar la valoración de ayer y comprueba que la inicial conserva los
+   410 €. Corrige el importe de compra a 420 € y comprueba el aviso y el nuevo
+   importe de la valoración inicial. La fila inicial solo ofrece edición.
+
 ## Integración continua
 
 Los PR hacia `main` ejecutan compilación, pruebas unitarias, Android Lint y

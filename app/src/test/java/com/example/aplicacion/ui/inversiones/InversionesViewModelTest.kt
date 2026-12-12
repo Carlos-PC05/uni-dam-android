@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.example.aplicacion.data.repository.ErrorRemoto
 import com.example.aplicacion.domain.efectivo.SaldoInicial
 import com.example.aplicacion.domain.inversiones.Inversion
+import com.example.aplicacion.domain.inversiones.CambioValoracion
 import com.example.aplicacion.domain.inversiones.InversionesRepository
 import com.example.aplicacion.domain.inversiones.MOTIVO_SIN_DESCUENTO
 import com.example.aplicacion.domain.inversiones.MOTIVO_SIN_SALDO
@@ -299,9 +300,64 @@ class InversionesViewModelTest {
         assertEquals(MOTIVO_SIN_DESCUENTO, saldo.motivoSinDescuento(dia.minusDays(1)))
         assertNull(saldo.motivoSinDescuento(dia))
     }
+    @Test
+    fun valoracionConservaFormularioEnErrorYActualizaElValorSoloAlConfirmarse() = runTest(dispatcher) {
+        val repo = FakeInversionesRepository()
+        val compra = hoy.minusDays(2)
+        val inicial = Valoracion(compra.toEpochDay().toString(), compra, 40_000L)
+        val inversion = Inversion("id", "Fondo", TipoActivo.FONDOS, compra, 40_000L,
+            valoraciones = listOf(inicial))
+        repo.creadas.add(inversion)
+        val vm = InversionesViewModel(repo, SavedStateHandle()) { hoy }
+        vm.cargarSiHaceFalta("uid-1")
+        advanceUntilIdle()
+
+        vm.abrirValoracion(inversion)
+        vm.cambiarImporteValoracion("0,001")
+        var recargas = 0
+        vm.guardarValoracion("uid-1") { recargas++ }
+        assertNotNull(vm.estado.value.valoracion?.error)
+        assertFalse(vm.estado.value.valoracion!!.guardando)
+
+        vm.cambiarImporteValoracion("0")
+        repo.errorValoracion = "Sin conexión"
+        vm.guardarValoracion("uid-1") { recargas++ }
+        assertTrue(vm.estado.value.valoracion!!.guardando)
+        advanceUntilIdle()
+        assertEquals("0", vm.estado.value.valoracion?.importe)
+        assertEquals(hoy, vm.estado.value.valoracion?.fecha)
+        assertEquals("Sin conexión", vm.estado.value.valoracion?.error)
+        assertEquals(0, recargas)
+
+        repo.errorValoracion = null
+        vm.guardarValoracion("uid-1") { recargas++ }
+        advanceUntilIdle()
+        assertNull(vm.estado.value.valoracion)
+        val actualizada = (vm.estado.value.carga as CargaInversiones.Cargada).inversiones.single()
+        assertEquals(0L, actualizada.valorActualCentimos)
+        assertEquals(1, recargas)
+
+        vm.abrirValoracion(actualizada, actualizada.ultimaValoracion, eliminar = true)
+        vm.guardarValoracion("uid-1") { recargas++ }
+        advanceUntilIdle()
+        val trasBorrar = (vm.estado.value.carga as CargaInversiones.Cargada).inversiones.single()
+        assertEquals(40_000L, trasBorrar.valorActualCentimos)
+        assertEquals(2, recargas)
+    }
+
     private class FakeInversionesRepository(
         private var simularTimeoutQueGuardaEnSegundoPlano: Boolean = false
     ) : InversionesRepository {
+        var errorValoracion: String? = null
+
+        override suspend fun cambiarValoracion(uid: String, inversionId: String, cambio: CambioValoracion): Inversion {
+            errorValoracion?.let { throw ErrorRemoto(it) }
+            val indice = creadas.indexOfFirst { it.id == inversionId }
+            val actualizada = cambio.aplicar(creadas[indice])
+            creadas[indice] = actualizada
+            return actualizada
+        }
+
         val creadas = mutableListOf<Inversion>()
 
         override suspend fun cargar(uid: String): List<Inversion> = creadas.toList()

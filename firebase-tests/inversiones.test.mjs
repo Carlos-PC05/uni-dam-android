@@ -107,8 +107,8 @@ test('garantiza una única valoración por día e impide fechas anteriores o imp
   await assertSucceeds(getDoc(valInicialRef));
   await assertSucceeds(getDoc(valActualRef));
 
-  // No permite duplicar una valoración en un día ya registrado ni usar un ID que no coincida con el día
-  await assertFails(setDoc(valActualRef, { dia: hoy, centimos: 115_000 }));
+  // La edición actualiza el único documento del día. Un ID distinto se rechaza.
+  await assertSucceeds(updateDoc(valActualRef, { centimos: 115_000 }));
   await assertFails(setDoc(
     doc(db, `${rutaInversiones}/${inversionId}/valoraciones`, String(hoy - 1)),
     { dia: hoy - 2, centimos: 105_000 }

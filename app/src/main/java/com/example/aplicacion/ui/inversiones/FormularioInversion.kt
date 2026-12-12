@@ -282,7 +282,7 @@ fun FormularioInversion(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CalendarioInversion(
+internal fun CalendarioInversion(
     fecha: LocalDate,
     minFecha: LocalDate,
     maxFecha: LocalDate,
