@@ -1,101 +1,62 @@
 # Integración continua
 
-Acuerdo confirmado con Carlos el 9 de noviembre de 2026. El workflow está en
-[ci.yml](../.github/workflows/ci.yml).
+El [workflow CI](../.github/workflows/ci.yml) se ejecuta al abrir, reabrir o
+actualizar un PR hacia `main`, también si un PR existente cambia su destino a
+esa rama. Una actualización cancela la ejecución anterior del mismo PR.
 
-## Ejecución
+Cada ejecución contiene cuatro jobs independientes y cada uno tiene un límite
+de 30 minutos. GitHub muestra sus resultados en el PR y permite reintentar un
+job fallido por separado.
 
-- GitHub Actions exclusivamente al abrir, reabrir o actualizar PR hacia `main`,
-  incluido el cambio de destino de un PR existente a esa rama.
-- `develop` es la rama personal de integración de Carlos y se trata como otra
-  rama de trabajo frente a `main`. Sus PR no ejecutan CI.
-- Un único trabajo, `Verificaciones`, con límite de 30 minutos. Una nueva
-  ejecución cancela la anterior del mismo PR.
-- Compilación debug, pruebas unitarias y Android Lint. Los errores de Lint
-  bloquean; las advertencias no.
-- Todas las pruebas instrumentadas en un emulador Android 10, API 29 x86_64,
-  correspondiente al mínimo soportado. No se garantiza cobertura de otras API.
-- Pruebas de reglas Firebase e integración Android con Auth/Firestore locales
-  cuando la revisión incluye `firebase-tests/package.json`. En `main` todavía
-  no existe esa funcionalidad: su ausencia se indica en el resumen y no se
-  importan pruebas o código de otras ramas.
-- Solo logs y resumen de resultados en GitHub; sin APK ni informes descargables.
+| Job | Comprobaciones |
+| --- | --- |
+| **Pruebas unitarias** | Ejecuta `:app:testDebugUnitTest` y comprueba el script de pruebas Android con `unittest` de Python. |
+| **Android** | Compila ambos APK de depuración y ejecuta las pruebas instrumentadas en Android 10, API 29 x86_64, el mínimo soportado. |
+| **Android Lint** | Ejecuta `:app:lintDebug`. Los errores hacen fallar el job y las advertencias aparecen en el log. |
+| **Reglas de Firebase** | Ejecuta `npm --prefix firebase-tests test` con Node 22 y los emuladores locales de Auth y Firestore. |
 
-Se reutilizan las tareas Gradle existentes con JDK 25, conforme a los criterios
-del daemon versionados. La compatibilidad del código Java sigue siendo 11.
-Las acciones externas están fijadas por SHA para evitar cambios implícitos.
-El script de conexión Android/Firebase tiene una autocomprobación sin SDK:
-`python3 -B -m unittest discover -s .github/ci -p 'test_*.py' -v`.
-CI también la ejecuta para comprobar ambas rutas y la propagación de errores.
+Cada job usa un ejecutor estándar `ubuntu-24.04`. Los jobs de Gradle usan JDK 25
+según la configuración versionada del daemon. La compatibilidad del código Java
+es 11. Las acciones externas están fijadas por SHA. Los logs se consultan en
+GitHub. Los dos APK del job Android se reutilizan en el mismo ejecutor para las
+pruebas instrumentadas.
 
 ## Firebase y coste
 
-CI copia [.github/ci/google-services.json](../.github/ci/google-services.json)
-a la ruta local ignorada `app/google-services.json`. Es una configuración
-ficticia para `demo-vesta`, sin credenciales de un proyecto real. La suite
-Firebase utiliza Auth y Firestore en localhost; el script Android redirige los
-puertos 9099 y 8080 desde el dispositivo y activa el argumento
-`firebaseEmulators=true` para no omitir la prueba del repositorio.
+Los jobs de Gradle copian [.github/ci/google-services.json](../.github/ci/google-services.json)
+a `app/google-services.json`. La configuración corresponde al proyecto de
+demostración `demo-vesta`. El job de reglas ejecuta la suite contra emuladores
+locales. Por su parte, [el script Android](../.github/ci/android-tests.sh) arranca
+sus propios emuladores cuando encuentra la suite Firebase, redirige los puertos
+9099 y 8080 desde el dispositivo y pasa `firebaseEmulators=true` al runner de
+instrumentación.
 
-El repositorio es público y utiliza un ejecutor estándar `ubuntu-24.04`, cuyo
-cómputo es gratuito. No se publican artefactos ni se configura caché remota.
-No se usan ejecutores de pago, Firebase remoto ni servicios de distribución.
-Si se cambia la visibilidad del repositorio, se debe revisar el presupuesto
-antes de ejecutar CI.
+El repositorio público usa ejecutores estándar, cuyo cómputo es gratuito. Los
+jobs preparan su entorno local y guardan sus resultados en los logs de GitHub.
 
-Referencias: [coste de GitHub Actions](https://docs.github.com/en/actions/concepts/billing-and-usage)
-y [proyectos demo Firebase](https://firebase.google.com/docs/emulator-suite/connect_auth#choose_a_firebase_project).
+[Coste de GitHub Actions](https://docs.github.com/en/actions/concepts/billing-and-usage) ·
+[Proyectos de demostración Firebase](https://firebase.google.com/docs/emulator-suite/connect_auth#choose_a_firebase_project)
 
-## Protecciones que deben configurarse en GitHub
+## Protección de `main`
 
-El workflow produce el check `Verificaciones` del workflow `CI`. Para que CI
-bloquee el merge, hay que seleccionarlo como check obligatorio en las reglas
-de `main` tras su primera ejecución; añadir el YAML por sí solo no lo exige.
+La regla de CI debe aplicarse a `refs/heads/main` con los cuatro checks de la
+tabla, emitidos por GitHub Actions, sin actores con bypass. Si falla cualquiera,
+GitHub bloquea el merge. Los nombres de los jobs son los que se seleccionan en
+la regla, así que cualquier cambio de nombre debe coordinarse con GitHub.
 
-Separar las reglas en dos rulesets activos dirigidos a `refs/heads/main`:
+El bypass por PR de los administradores se configura en el ruleset que contiene
+las revisiones. Carlos puede usarlo para fusionar sus propios PR sin otra
+aprobación cuando los cuatro checks de CI han pasado.
 
-1. **Integración y CI, sin bypass:** exigir PR y el check `Verificaciones`
-   emitido por GitHub Actions. Mantener el bloqueo de borrado y force-push.
-   No exigir aprobaciones en este conjunto.
-2. **Revisión, con bypass solo mediante PR para Carlos:** exigir una aprobación,
-   revisión de CODEOWNER y aprobación del último push. El CODEOWNER actual es
-   `@Carlos-PC05`. Carlos puede usar bypass para integrar sus PR sin otro revisor;
-   los demás necesitan su aprobación. No incluir el check CI en este conjunto.
+Al introducir o renombrar checks, primero hay que comprobar que GitHub Actions
+los emite con los nombres esperados y luego exigirlos en el ruleset de CI.
 
-El bypass se asigna a los actores admitidos por GitHub: en este repositorio
-personal, usar el rol de administrador siempre que Carlos sea su único miembro.
-Si otros usuarios reciben ese rol, revisar el alcance del bypass. La aprobación
-del último push debe proceder de otra persona; Carlos emplea el bypass cuando
-es autor del PR o del último push.
-
-Conservar la regla de calidad de código existente sin introducir nuevos
-requisitos. Al dividir el ruleset actual, retirar de él las aprobaciones que
-ya estén en el conjunto de revisión: las reglas de varios conjuntos se acumulan.
-No dejar un bypass que también permita omitir CI.
-
-La cuenta CLI disponible durante la preparación es `cparra05`, con acceso de
-lectura; no es la cuenta CODEOWNER y no puede administrar estas protecciones.
-La configuración remota requiere una sesión autorizada como administrador.
-No se han cambiado las reglas remotas como parte de estos archivos.
-
-Referencia: [creación de rulesets y bypass por PR](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository).
+[Creación de rulesets y bypass por PR](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository)
 
 ## Verificación local
 
-Sobre la rama creada desde `main` se han comprobado:
+La comprobación del script Android se puede ejecutar sin SDK ni emuladores:
 
-- Compilación debug y del APK de pruebas, prueba unitaria y Android Lint.
-- Prueba instrumentada real en API 29 con la configuración ficticia.
-- Tres pruebas del script CI, incluidas las rutas con/sin Firebase y los fallos
-  de Gradle, adb y Firebase, usando comandos simulados.
-- Sintaxis Bash, validación del workflow con `actionlint` y `git diff --check`.
-
-La suite Firebase aún no está en esta base: su integración real no se ha
-ejecutado aquí. Tampoco se ha ejecutado todavía el workflow en GitHub Actions
-ni se han aplicado las protecciones remotas.
-
-## Criterio académico
-
-El temario presenta Gradle, Android y GitHub, pero no desarrolla CI ni una
-estrategia de pruebas. La ampliación se limita a ejecutar las tareas existentes
-en un workflow y conectar emuladores, sin añadir arquitectura a la aplicación.
+```bash
+python3 -B -m unittest discover -s .github/ci -p 'test_*.py' -v
+```

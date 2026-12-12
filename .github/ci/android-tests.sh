@@ -2,7 +2,6 @@
 # Ejecuta todas las pruebas Android y conecta Firebase local cuando existe su suite.
 set -euo pipefail
 
-# main todavía no contiene la funcionalidad de acceso ni sus pruebas Firebase.
 if [[ -f firebase-tests/package.json ]]; then
   adb reverse tcp:9099 tcp:9099
   adb reverse tcp:8080 tcp:8080

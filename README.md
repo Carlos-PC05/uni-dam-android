@@ -252,9 +252,9 @@ todos los documentos de una subcolección arbitraria.
 
 ## Integración continua
 
-Los PR hacia `main` ejecutan compilación, pruebas unitarias, Android Lint y
-pruebas instrumentadas en API 29. Cuando el PR incluye la suite Firebase,
-también ejecutan sus pruebas de reglas e integración contra emuladores locales.
-CI utiliza configuración ficticia y no necesita credenciales Firebase reales.
+Los PR hacia `main` ejecutan cuatro jobs en paralelo: **Pruebas unitarias**,
+**Android** (compilación y pruebas instrumentadas en API 29), **Android Lint** y
+**Reglas de Firebase**. CI usa emuladores locales y una configuración ficticia
+para Firebase.
 
 Consulta [la configuración y las protecciones acordadas](docs/ci.md).
