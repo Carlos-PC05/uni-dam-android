@@ -272,7 +272,7 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                                 saldo = estadoInicio.saldoParaDescuento(),
                                 id = id,
                                 onReintentarSaldo = { inicioVm.reintentar(usuario.uid) },
-                                onEfectivoCambiado = { inicioVm.recargarTotales(usuario.uid) },
+                                onDatosCambiados = { inicioVm.recargarTotales(usuario.uid) },
                                 onVolver = { navController.popBackStack() }
                             )
                         }

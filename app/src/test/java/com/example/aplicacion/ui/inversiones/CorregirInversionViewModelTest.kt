@@ -5,6 +5,7 @@ import com.example.aplicacion.data.repository.ErrorRemoto
 import com.example.aplicacion.data.repository.InversionNoEncontrada
 import com.example.aplicacion.domain.efectivo.SaldoInicial
 import com.example.aplicacion.domain.inversiones.Inversion
+import com.example.aplicacion.domain.inversiones.CambioValoracion
 import com.example.aplicacion.domain.inversiones.InversionesRepository
 import com.example.aplicacion.domain.inversiones.MOTIVO_SIN_DESCUENTO
 import com.example.aplicacion.domain.inversiones.TipoActivo
@@ -77,6 +78,9 @@ class CorregirInversionViewModelTest {
 
         val original = (vm.estado.value.carga as CargaInversiones.Cargada).inversiones.single()
         vm.empezarEdicion(original)
+        assertFalse(vm.estado.value.edicion!!.cambiaValoracionInicial)
+
+        vm.cambiarImporteCompraEdicion("0")
         assertFalse(vm.estado.value.edicion!!.cambiaValoracionInicial)
 
         vm.cambiarImporteCompraEdicion("500,00")
@@ -224,6 +228,9 @@ class CorregirInversionViewModelTest {
         private var fallarSiguienteEliminacion: Boolean = false,
         private val simularNoEncontradaAlActualizar: Boolean = false
     ) : InversionesRepository {
+        override suspend fun cambiarValoracion(uid: String, inversionId: String, cambio: CambioValoracion, idOperacion: String): Inversion =
+            error("Esta prueba no modifica valoraciones")
+
         var descuentoAcumulado: Long = items.filter { it.descontarEfectivo }.sumOf { it.importeCompraCentimos }
         var llamadasActualizar = 0
         private val operacionesAplicadas = mutableSetOf<String>()
@@ -277,6 +284,9 @@ class CorregirInversionViewModelTest {
         val bloqueoCrear = CompletableDeferred<Unit>()
         val bloqueoEditar = CompletableDeferred<Unit>()
         val repo = object : InversionesRepository {
+            override suspend fun cambiarValoracion(uid: String, inversionId: String, cambio: CambioValoracion, idOperacion: String): Inversion =
+                error("Esta prueba no modifica valoraciones")
+
             override suspend fun cargar(uid: String) = listOf(primera)
             override suspend fun crear(uid: String, inversion: Inversion): Inversion {
                 bloqueoCrear.await()
@@ -321,6 +331,9 @@ class CorregirInversionViewModelTest {
         val bloqueoCrear = CompletableDeferred<Unit>()
         val bloqueoEliminar = CompletableDeferred<Unit>()
         val repo = object : InversionesRepository {
+            override suspend fun cambiarValoracion(uid: String, inversionId: String, cambio: CambioValoracion, idOperacion: String): Inversion =
+                error("Esta prueba no modifica valoraciones")
+
             override suspend fun cargar(uid: String) = listOf(primera)
             override suspend fun crear(uid: String, inversion: Inversion): Inversion {
                 bloqueoCrear.await()
@@ -360,6 +373,9 @@ class CorregirInversionViewModelTest {
         var fallarPrimeraVez = true
         val idsOperacionRecibidos = mutableListOf<String>()
         val repo = object : InversionesRepository {
+            override suspend fun cambiarValoracion(uid: String, inversionId: String, cambio: CambioValoracion, idOperacion: String): Inversion =
+                error("Esta prueba no modifica valoraciones")
+
             override suspend fun cargar(uid: String) = listOf(original)
             override suspend fun crear(uid: String, inversion: Inversion) = inversion
             override suspend fun actualizar(uid: String, inversion: Inversion, idOperacion: String): Inversion {

@@ -81,7 +81,7 @@ la comprensión nunca depende exclusivamente del color.
 | RF-16 | Ofrecer «Descontar del saldo líquido», desactivado por defecto. | Desactivado no afecta al efectivo. Activado descuenta el importe de compra una vez y no crea un gasto cotidiano. |
 | RF-17 | Editar inversiones y su descuento. | Corregir importe o activar/desactivar el descuento aplica únicamente la diferencia al efectivo. Corregir fecha o importe de compra actualiza coherentemente la valoración inicial. |
 | RF-18 | Eliminar una inversión con confirmación. | Elimina sus valoraciones y revierte el descuento si existía. La eliminación corrige un registro, no representa una venta. |
-| RF-19 | Añadir, editar y eliminar valoraciones. | Exige valor no negativo, hasta dos decimales y fecha entre compra y hoy. No permite duplicar fechas ni eliminar la valoración inicial; esta se corrige desde los datos de compra. |
+| RF-19 | Añadir, editar y eliminar valoraciones. | Exige valor no negativo, hasta dos decimales y fecha entre compra y hoy. No permite duplicar fechas ni eliminar la valoración inicial. Desde el historial se puede editar su importe y su fecha sigue vinculada a la compra. |
 | RF-20 | Mostrar listado y detalle de inversiones. | El listado muestra nombre, tipo y último valor; el detalle muestra datos de compra, descuento, valoraciones y evolución de la inversión. |
 | RF-21 | Calcular valor total y distribución por tipo de activo. | Suma la última valoración de cada registro; agrupa esa suma por tipo, sin agrupar los registros individuales. |
 
@@ -94,9 +94,11 @@ Al corregir la fecha de compra no se permite dejar valoraciones anteriores a ell
 ni crear dos valoraciones en la misma fecha. Se solicita resolver el conflicto;
 no se eliminan valoraciones silenciosamente. Si compra y valoración actual tienen
 la misma fecha, se conserva un único valor para esa fecha, inicialmente el de compra;
-el usuario puede editar ese valor desde las valoraciones. Una corrección posterior del
-importe de compra vuelve a fijar la valoración inicial al importe corregido. La
-interfaz debe advertir de este efecto antes de confirmar la corrección.
+el usuario puede editar el importe de la valoración inicial desde el historial de
+cualquier inversión. Al corregir solo la fecha de compra, la valoración inicial se
+traslada a la nueva fecha conservando su importe. Al corregir el importe de compra,
+la valoración inicial se restablece al importe corregido. La interfaz debe advertir
+de este efecto antes de confirmar la corrección.
 
 ### 3.4. Deuda y patrimonio
 

@@ -55,7 +55,7 @@ service cloud.firestore {
     }
 
     function camposInversionValidos(datos) {
-      return datos.keys().hasOnly(['nombre', 'tipo', 'fechaCompraDia', 'importeCompraCentimos', 'ticker', 'descontarEfectivo', 'valoracionesDias'])
+      return datos.keys().hasOnly(['nombre', 'tipo', 'fechaCompraDia', 'importeCompraCentimos', 'ticker', 'descontarEfectivo', 'valoracionesDias', 'ultimaOperacionValoracion'])
         && datos.nombre is string
         && datos.nombre.trim().size() > 0
         && datos.nombre.size() <= 80
@@ -63,15 +63,50 @@ service cloud.firestore {
         && hastaHoy(datos.fechaCompraDia)
         && datos.importeCompraCentimos is int && datos.importeCompraCentimos > 0
         && datos.descontarEfectivo is bool
+        && (!('ultimaOperacionValoracion' in datos) || esUuid(datos.ultimaOperacionValoracion))
         && (!('ticker' in datos) || (datos.tipo == 'ACCIONES' && datos.ticker is string && datos.ticker.trim().size() > 0 && datos.ticker.size() <= 15))
-        && (!('valoracionesDias' in datos) || (datos.valoracionesDias is list && datos.fechaCompraDia in datos.valoracionesDias));
+        && (!('valoracionesDias' in datos) || (datos.valoracionesDias is list
+          && datos.valoracionesDias.size() == datos.valoracionesDias.toSet().size()
+          && datos.fechaCompraDia in datos.valoracionesDias));
     }
 
-    function valoracionInicialCoherente(uid, id, datos) {
-      let valInicial = /databases/$(database)/documents/usuarios/$(uid)/inversiones/$(id)/valoraciones/$(string(datos.fechaCompraDia));
-      return existsAfter(valInicial)
-        && getAfter(valInicial).data.dia == datos.fechaCompraDia
-        && getAfter(valInicial).data.centimos == datos.importeCompraCentimos;
+    function valoracionInicialAlCrear(uid, id, datos) {
+      let inicial = rutaValoracion(uid, id, datos.fechaCompraDia);
+      return !exists(inicial) && existsAfter(inicial)
+        && getAfter(inicial).data.dia == datos.fechaCompraDia
+        && getAfter(inicial).data.centimos == datos.importeCompraCentimos;
+    }
+
+    function valoracionInicialAlCorregir(uid, id, antes, despues) {
+      let inicialAnterior = rutaValoracion(uid, id, antes.fechaCompraDia);
+      let inicialNueva = rutaValoracion(uid, id, despues.fechaCompraDia);
+      let cambiaFecha = antes.fechaCompraDia != despues.fechaCompraDia;
+      let cambiaImporte = antes.importeCompraCentimos != despues.importeCompraCentimos;
+      return existsAfter(inicialNueva)
+        && (!cambiaFecha || (!exists(inicialNueva) && !existsAfter(inicialAnterior)))
+        && (cambiaImporte
+          ? getAfter(inicialNueva).data.centimos == despues.importeCompraCentimos
+          : (!cambiaFecha || getAfter(inicialNueva).data.centimos == get(inicialAnterior).data.centimos));
+    }
+
+    function indiceValoracionesValido(uid, id, antes, despues) {
+      return !('valoracionesDias' in antes) || (
+        'valoracionesDias' in despues && indiceActualizadoValido(uid, id, antes, despues)
+      );
+    }
+
+    function indiceActualizadoValido(uid, id, antes, despues) {
+      let altas = despues.valoracionesDias.removeAll(antes.valoracionesDias);
+      let bajas = antes.valoracionesDias.removeAll(despues.valoracionesDias);
+      return antes.fechaCompraDia != despues.fechaCompraDia
+        ? altas == [despues.fechaCompraDia] && bajas == [antes.fechaCompraDia]
+        : (altas.size() == 0 && bajas.size() == 0)
+          || (despues.diff(antes).affectedKeys().hasOnly(['valoracionesDias', 'ultimaOperacionValoracion'])
+            && altas.size() <= 1 && bajas.size() <= 1
+            && (altas.size() == 0 || (!exists(rutaValoracion(uid, id, altas[0]))
+              && existsAfter(rutaValoracion(uid, id, altas[0]))))
+            && (bajas.size() == 0 || (exists(rutaValoracion(uid, id, bajas[0]))
+              && !existsAfter(rutaValoracion(uid, id, bajas[0])))));
     }
 
     function inversionValida(uid, id) {
@@ -79,7 +114,7 @@ service cloud.firestore {
       return esUuid(id)
         && camposInversionValidos(datos)
         && (datos.descontarEfectivo == false || descuentoValido(uid, id, datos))
-        && valoracionInicialCoherente(uid, id, datos);
+        && valoracionInicialAlCrear(uid, id, datos);
     }
 
     function inversionActualizadaValida(uid, id) {
@@ -90,7 +125,8 @@ service cloud.firestore {
       let delta = descuentoDespues - descuentoAntes;
       return esUuid(id)
         && camposInversionValidos(datos)
-        && valoracionInicialCoherente(uid, id, datos)
+        && valoracionInicialAlCorregir(uid, id, resource.data, datos)
+        && indiceValoracionesValido(uid, id, resource.data, datos)
         && (!datos.descontarEfectivo || (exists(saldo) && datos.fechaCompraDia >= get(saldo).data.dia))
         && (delta == 0 || ajusteDescuentoValido(uid, id, delta));
     }
@@ -102,10 +138,9 @@ service cloud.firestore {
         && datos.centimos is int && datos.centimos >= 0
         && hastaHoy(datos.dia)
         && valoracionId == string(datos.dia)
-        && (
-          (existsAfter(refInversion) && datos.dia >= getAfter(refInversion).data.fechaCompraDia)
-          || (!existsAfter(refInversion) && exists(refInversion) && datos.dia >= get(refInversion).data.fechaCompraDia)
-        );
+        && existsAfter(refInversion)
+        && datos.dia >= getAfter(refInversion).data.fechaCompraDia
+        && datos.dia in getAfter(refInversion).data.get('valoracionesDias', [datos.dia]);
     }
 
     // VERSIÓN DEL EFECTIVO
@@ -285,39 +320,43 @@ service cloud.firestore {
       allow delete: if esPropietario(uid) && subeVersion(uid);
     }
 
+    function rutaInversionEliminada(uid, id) {
+      return /databases/$(database)/documents/usuarios/$(uid)/inversionesEliminadas/$(id);
+    }
+
+    // Evita reutilizar un identificador eliminado aunque queden datos históricos de un cliente antiguo.
+    match /usuarios/{uid}/inversionesEliminadas/{id} {
+      allow create: if esPropietario(uid)
+        && request.resource.data == {'eliminada': true}
+        && exists(rutaInversion(uid, id))
+        && !existsAfter(rutaInversion(uid, id));
+    }
+
     match /usuarios/{uid}/inversiones/{inversionId} {
       allow read: if esPropietario(uid);
-      allow create: if esPropietario(uid) && inversionValida(uid, inversionId);
+      allow create: if esPropietario(uid)
+        && !exists(rutaInversionEliminada(uid, inversionId))
+        && inversionValida(uid, inversionId);
       allow update: if esPropietario(uid) && inversionActualizadaValida(uid, inversionId);
       allow delete: if esPropietario(uid)
+        && existsAfter(rutaInversionEliminada(uid, inversionId))
         && !existsAfter(rutaValoracion(uid, inversionId, resource.data.fechaCompraDia))
-        && (!('valoracionesDias' in resource.data)
-          || resource.data.valoracionesDias.size() == 0
-          || (resource.data.valoracionesDias.size() <= 1 && !existsAfter(rutaValoracion(uid, inversionId, resource.data.valoracionesDias[0])))
-          || (resource.data.valoracionesDias.size() <= 2 && !existsAfter(rutaValoracion(uid, inversionId, resource.data.valoracionesDias[0])) && !existsAfter(rutaValoracion(uid, inversionId, resource.data.valoracionesDias[1])))
-          || (resource.data.valoracionesDias.size() <= 3 && !existsAfter(rutaValoracion(uid, inversionId, resource.data.valoracionesDias[0])) && !existsAfter(rutaValoracion(uid, inversionId, resource.data.valoracionesDias[1])) && !existsAfter(rutaValoracion(uid, inversionId, resource.data.valoracionesDias[2])))
-        )
         && (!resource.data.get('descontarEfectivo', false)
           || ajusteDescuentoValido(uid, inversionId, -resource.data.importeCompraCentimos));
 
       match /valoraciones/{valoracionId} {
-        allow read: if esPropietario(uid);
-        allow create: if esPropietario(uid) && valoracionValida(uid, inversionId, valoracionId);
-        // Solo se actualiza en sitio la valoración inicial cuando la fecha de compra no cambia
-        allow update: if esPropietario(uid)
-          && valoracionValida(uid, inversionId, valoracionId)
-          && exists(rutaInversion(uid, inversionId))
-          && existsAfter(rutaInversion(uid, inversionId))
-          && get(rutaInversion(uid, inversionId)).data.fechaCompraDia == getAfter(rutaInversion(uid, inversionId)).data.fechaCompraDia
-          && valoracionId == string(getAfter(rutaInversion(uid, inversionId)).data.fechaCompraDia)
-          && request.resource.data.centimos == getAfter(rutaInversion(uid, inversionId)).data.importeCompraCentimos;
+        // La subcolección solo es visible mientras exista su inversión.
+        allow get: if esPropietario(uid)
+          && (resource == null || exists(rutaInversion(uid, inversionId)));
+        allow list: if esPropietario(uid) && exists(rutaInversion(uid, inversionId));
+        allow create, update: if esPropietario(uid) && valoracionValida(uid, inversionId, valoracionId);
         allow delete: if esPropietario(uid)
           && exists(rutaInversion(uid, inversionId))
           && (
             !existsAfter(rutaInversion(uid, inversionId))
             || (
-              valoracionId == string(get(rutaInversion(uid, inversionId)).data.fechaCompraDia)
-              && getAfter(rutaInversion(uid, inversionId)).data.fechaCompraDia != get(rutaInversion(uid, inversionId)).data.fechaCompraDia
+              resource.data.dia != getAfter(rutaInversion(uid, inversionId)).data.fechaCompraDia
+              && !(resource.data.dia in getAfter(rutaInversion(uid, inversionId)).data.get('valoracionesDias', []))
             )
           );
       }

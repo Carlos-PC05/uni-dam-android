@@ -176,13 +176,15 @@ fun DetalleInversionScreen(
     saldo: SaldoParaDescuento,
     id: String,
     onReintentarSaldo: () -> Unit,
-    onEfectivoCambiado: () -> Unit,
+    onDatosCambiados: () -> Unit,
     onVolver: () -> Unit
 ) {
     val carga = estado.carga
     val edicion = estado.edicion?.takeIf { it.id == id }
     val eliminacion = estado.eliminacion?.takeIf { it.id == id }
-    val ocupado = edicion?.formulario?.guardando == true || eliminacion is EliminacionInversion.EnCurso
+    val formularioValoracion = estado.valoracion?.takeIf { it.inversionId == id }
+    val ocupado = edicion?.formulario?.guardando == true ||
+        eliminacion is EliminacionInversion.EnCurso || formularioValoracion?.guardando == true
     var confirmarEliminacion by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(eliminacion) {
@@ -223,7 +225,7 @@ fun DetalleInversionScreen(
                     else Text("La inversión no está disponible.")
                 } else if (edicion != null) {
                     val avisoValoracion = if (edicion.cambiaValoracionInicial) {
-                        "Aviso: al guardar, la valoración inicial de la compra se reemplazará por el nuevo importe y fecha de compra."
+                        "Al guardar, la valoración inicial pasará a tener el nuevo importe de compra."
                     } else null
 
                     FormularioInversion(
@@ -240,7 +242,7 @@ fun DetalleInversionScreen(
                         avisoValoracionInicial = avisoValoracion,
                         textoBoton = "Guardar cambios",
                         onGuardar = {
-                            viewModel.guardarEdicion(usuario.uid, saldo, onEfectivoCambiado)
+                            viewModel.guardarEdicion(usuario.uid, saldo, onDatosCambiados)
                         }
                     )
                     OutlinedButton(
@@ -338,7 +340,7 @@ fun DetalleInversionScreen(
                                 TextButton(
                                     onClick = {
                                         confirmarEliminacion = false
-                                        viewModel.eliminar(usuario.uid, id, onEfectivoCambiado)
+                                        viewModel.eliminar(usuario.uid, id, onDatosCambiados)
                                     },
                                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                                 ) { Text("Eliminar") }
@@ -349,29 +351,22 @@ fun DetalleInversionScreen(
                         )
                     }
 
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Historial de valoraciones", style = MaterialTheme.typography.titleLarge)
-                        val valoracionesOrdenadas = inversion.valoraciones.sortedByDescending { it.fecha }
-                        if (valoracionesOrdenadas.isEmpty()) {
-                            Text("Sin valoraciones registradas.")
-                        } else {
-                            for (valoracion in valoracionesOrdenadas) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(formatearFecha(valoracion.fecha), style = MaterialTheme.typography.bodyMedium)
-                                    Text(
-                                        formatearEuros(valoracion.centimos.toBigInteger()),
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
-                                }
-                                HorizontalDivider()
-                            }
-                        }
+                    HistorialValoraciones(
+                        inversion = inversion,
+                        habilitado = !ocupado,
+                        onAnadir = { viewModel.abrirValoracion(inversion) },
+                        onEditar = { viewModel.abrirValoracion(inversion, it) },
+                        onEliminar = { viewModel.abrirValoracion(inversion, it, eliminar = true) }
+                    )
+                    formularioValoracion?.let { formulario ->
+                        DialogoValoracion(
+                            formulario = formulario,
+                            compra = inversion.fechaCompra,
+                            onFecha = viewModel::cambiarFechaValoracion,
+                            onImporte = viewModel::cambiarImporteValoracion,
+                            onCerrar = viewModel::cerrarValoracion,
+                            onGuardar = { viewModel.guardarValoracion(usuario.uid, onDatosCambiados) }
+                        )
                     }
                 }
             }
