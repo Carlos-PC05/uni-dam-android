@@ -45,7 +45,7 @@ class AndroidTestsScriptTest(unittest.TestCase):
             return result, calls.read_text().splitlines()
 
     def test_android_without_firebase(self):
-        """La base main ejecuta las instrumentadas aunque todavía no tenga Firebase."""
+        """Las instrumentadas también se ejecutan sin la suite Firebase."""
         result, calls = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(calls, ["gradlew --no-daemon :app:connectedDebugAndroidTest"])
