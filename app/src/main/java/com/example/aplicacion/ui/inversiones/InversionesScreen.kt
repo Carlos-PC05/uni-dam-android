@@ -48,9 +48,13 @@ import androidx.compose.ui.unit.dp
 import com.example.aplicacion.data.repository.INVERSION_NO_EXISTE
 import com.example.aplicacion.domain.acceso.Usuario
 import com.example.aplicacion.domain.inversiones.Inversion
+import com.example.aplicacion.domain.inversiones.calcularEvolucionInversiones
 import com.example.aplicacion.ui.componentes.MensajeError
+import com.example.aplicacion.ui.componentes.SeccionDistribucionInversiones
+import com.example.aplicacion.ui.componentes.SeccionEvolucionInversiones
 import com.example.aplicacion.ui.componentes.formatearEuros
 import com.example.aplicacion.ui.componentes.formatearFecha
+import java.time.LocalDate
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -151,6 +155,9 @@ fun InversionesScreen(
                         "Inversión eliminada.",
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     )
+                }
+                if (inversionesOrdenadas.isNotEmpty()) {
+                    item { SeccionDistribucionInversiones(inversionesOrdenadas) }
                 }
                 if (inversionesOrdenadas.isEmpty()) item {
                     Card(modifier = Modifier.fillMaxWidth()) {
@@ -309,6 +316,18 @@ fun DetalleInversionScreen(
                             else "Sin descuento de efectivo"
                         )
                     }
+
+                    val evolucion = remember(inversion) {
+                        calcularEvolucionInversiones(listOf(inversion), LocalDate.now())
+                    }
+                    SeccionEvolucionInversiones(
+                        serie = evolucion,
+                        titulo = "Evolución de esta inversión",
+                        descripcion = "Valor de esta inversión al cierre de cada mes, desde " +
+                            "la compra. El mes actual está en curso.",
+                        nota = "Las valoraciones son manuales: esta serie no mide la " +
+                            "rentabilidad de la inversión."
+                    )
 
                     if (eliminacion is EliminacionInversion.Fallida) MensajeError(eliminacion.mensaje)
 

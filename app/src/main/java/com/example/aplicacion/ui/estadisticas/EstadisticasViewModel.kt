@@ -7,6 +7,9 @@ import com.example.aplicacion.data.repository.MovimientosRepository
 import com.example.aplicacion.domain.efectivo.Movimiento
 import com.example.aplicacion.domain.efectivo.ResumenEstadisticas
 import com.example.aplicacion.domain.efectivo.calcularEstadisticas
+import com.example.aplicacion.domain.inversiones.InversionesRepository
+import com.example.aplicacion.domain.inversiones.MesValorInversiones
+import com.example.aplicacion.domain.inversiones.calcularEvolucionInversiones
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import java.time.YearMonth
@@ -19,30 +22,42 @@ import kotlinx.coroutines.launch
 sealed interface EstadisticasUiState {
     data object Cargando : EstadisticasUiState
     data class Error(val mensaje: String) : EstadisticasUiState
-    data class Cargada(val resumen: ResumenEstadisticas) : EstadisticasUiState
+    data class Cargada(
+        val resumen: ResumenEstadisticas,
+        val evolucionInversiones: List<MesValorInversiones>
+    ) : EstadisticasUiState
 }
 
 @HiltViewModel
 class EstadisticasViewModel internal constructor(
     private val repositorio: MovimientosRepository,
+    private val inversionesRepositorio: InversionesRepository,
     private val hoy: () -> LocalDate
 ) : ViewModel() {
     @Inject
-    constructor(repositorio: MovimientosRepository) : this(repositorio, LocalDate::now)
+    constructor(
+        repositorio: MovimientosRepository,
+        inversionesRepositorio: InversionesRepository
+    ) : this(repositorio, inversionesRepositorio, LocalDate::now)
 
     private val _estado = MutableStateFlow<EstadisticasUiState>(EstadisticasUiState.Cargando)
     val estado = _estado.asStateFlow()
 
     private var uidActual: String? = null
     private var movimientosCargados: List<Movimiento>? = null
+    private var evolucionInversiones: List<MesValorInversiones> = emptyList()
     private var mesSeleccionado = YearMonth.from(hoy())
     private var trabajoCarga: Job? = null
 
-    /** Recarga los movimientos del usuario; el mes elegido se conserva al reintentar. */
+    /**
+     * Recarga movimientos e inversiones del usuario. El mes elegido se conserva
+     * al reintentar y la evolución de inversiones no depende de ese mes.
+     */
     fun cargar(uid: String) {
         if (uid != uidActual) {
             uidActual = uid
             movimientosCargados = null
+            evolucionInversiones = emptyList()
             mesSeleccionado = YearMonth.from(hoy())
         }
         trabajoCarga?.cancel()
@@ -50,9 +65,12 @@ class EstadisticasViewModel internal constructor(
         trabajoCarga = viewModelScope.launch {
             try {
                 val movimientos = repositorio.cargar(uid)
+                val inversiones = inversionesRepositorio.cargar(uid)
                 movimientosCargados = movimientos
+                evolucionInversiones = calcularEvolucionInversiones(inversiones, hoy())
                 _estado.value = EstadisticasUiState.Cargada(
-                    calcularEstadisticas(movimientos, mesSeleccionado, hoy())
+                    resumen = calcularEstadisticas(movimientos, mesSeleccionado, hoy()),
+                    evolucionInversiones = evolucionInversiones
                 )
             } catch (e: ErrorRemoto) {
                 _estado.value = EstadisticasUiState.Error(e.mensaje)
@@ -68,7 +86,8 @@ class EstadisticasViewModel internal constructor(
         if (_estado.value !is EstadisticasUiState.Cargada) return
         val movimientos = movimientosCargados ?: return
         _estado.value = EstadisticasUiState.Cargada(
-            calcularEstadisticas(movimientos, mes, hoy())
+            resumen = calcularEstadisticas(movimientos, mes, hoy()),
+            evolucionInversiones = evolucionInversiones
         )
     }
 }

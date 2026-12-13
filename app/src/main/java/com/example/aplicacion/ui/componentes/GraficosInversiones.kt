@@ -1,0 +1,294 @@
+package com.example.aplicacion.ui.componentes
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.example.aplicacion.domain.inversiones.Inversion
+import com.example.aplicacion.domain.inversiones.MesValorInversiones
+import com.example.aplicacion.domain.inversiones.TipoActivo
+import com.example.aplicacion.domain.inversiones.ValorPorTipo
+import com.example.aplicacion.domain.inversiones.calcularResumenInversiones
+import ir.ehsannarmani.compose_charts.models.BarProperties
+import ir.ehsannarmani.compose_charts.models.Bars
+import java.math.BigDecimal
+import java.time.LocalDate
+
+private const val MESES_GRAFICO_INVERSIONES = 12
+
+/**
+ * Distribución actual del valor de las inversiones por tipo de activo. Los
+ * porcentajes solo se calculan si el total no es cero.
+ */
+@Composable
+fun SeccionDistribucionInversiones(
+    inversiones: List<Inversion>,
+    modifier: Modifier = Modifier
+) {
+    val hoy = LocalDate.now()
+    val resumen = remember(inversiones, hoy) {
+        calcularResumenInversiones(inversiones, hoy)
+    }
+    TarjetaSeccion(modifier) {
+        Text("Distribución actual", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Se suma el último valor de cada inversión y se agrupa por tipo de activo.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        if (resumen.totalCentimos.signum() == 0) {
+            Text("El valor actual total es 0,00 €, así que no hay distribución que mostrar.")
+        } else {
+            GraficoDistribucion(resumen.distribucionPorTipo)
+            HorizontalDivider()
+            for (valor in resumen.distribucionPorTipo) {
+                FilaDistribucion(valor)
+            }
+            HorizontalDivider()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Valor actual total",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    formatearEuros(resumen.totalCentimos),
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.End
+                )
+            }
+        }
+
+        Text(
+            "Las valoraciones son manuales. El total también aumenta al registrar nuevas " +
+                "inversiones: no es una medida de rentabilidad.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun GraficoDistribucion(distribucion: List<ValorPorTipo>) {
+    val colores = distribucion.map { colorTipo(it.tipo) }
+    val datos = remember(distribucion, colores) {
+        distribucion.mapIndexed { indice, valor ->
+            Bars(
+                label = valor.tipo.nombre,
+                values = listOf(
+                    Bars.Data(
+                        value = valorGrafico(valor.centimos),
+                        color = SolidColor(colores[indice])
+                    )
+                )
+            )
+        }
+    }
+    GraficoColumnas(
+        datos = datos,
+        descripcion = "Gráfico de distribución del valor actual por tipo de activo. " +
+            "Los importes y porcentajes exactos están en la lista siguiente.",
+        altura = 200.dp,
+        propiedadesBarras = BarProperties(
+            thickness = 20.dp,
+            spacing = 10.dp,
+            cornerRadius = Bars.Data.Radius.Rectangle(topLeft = 4.dp, topRight = 4.dp)
+        )
+    )
+}
+
+@Composable
+private fun FilaDistribucion(valor: ValorPorTipo) {
+    val porcentaje = formatearPorcentaje(valor.porcentaje)
+    val importe = formatearEuros(valor.centimos)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                contentDescription = "${valor.tipo.nombre}: $porcentaje, $importe"
+            },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(10.dp)
+                .background(colorTipo(valor.tipo), CircleShape)
+        )
+        Text(
+            valor.tipo.nombre,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 8.dp),
+            style = MaterialTheme.typography.bodyLarge
+        )
+        Text(
+            porcentaje,
+            modifier = Modifier.padding(end = 12.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.End
+        )
+        Text(
+            importe,
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.End
+        )
+    }
+}
+
+/**
+ * Evolución mensual del valor de una o varias inversiones. La serie ya viene
+ * calculada desde el primer mes de compra; aquí solo se elige qué parte se pinta
+ * en el gráfico para no saturar las etiquetas.
+ */
+@Composable
+fun SeccionEvolucionInversiones(
+    serie: List<MesValorInversiones>,
+    titulo: String,
+    modifier: Modifier = Modifier,
+    descripcion: String = "Valor al cierre de cada mes desde la primera compra. " +
+        "El mes actual está en curso.",
+    nota: String = "Las valoraciones son manuales: no es una medida de rentabilidad."
+) {
+    TarjetaSeccion(modifier) {
+        Text(titulo, style = MaterialTheme.typography.titleLarge)
+
+        if (serie.isEmpty()) {
+            Text("Aún no hay inversiones que mostrar.")
+        } else {
+            Text(
+                descripcion,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            val hayDatos = serie.any { it.centimos.signum() > 0 }
+            if (hayDatos) {
+                if (serie.size > MESES_GRAFICO_INVERSIONES) {
+                    Text(
+                        "El gráfico muestra los últimos doce meses; la tabla recoge todo el histórico.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                GraficoEvolucion(
+                    if (serie.size > MESES_GRAFICO_INVERSIONES) {
+                        serie.takeLast(MESES_GRAFICO_INVERSIONES)
+                    } else {
+                        serie
+                    }
+                )
+                HorizontalDivider()
+            } else {
+                Text("Todos los meses registran 0,00 €; no hay una evolución que dibujar.")
+            }
+            TablaEvolucion(serie)
+            Text(
+                nota,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun GraficoEvolucion(serie: List<MesValorInversiones>) {
+    val color = MaterialTheme.colorScheme.primary
+    val datos = remember(serie, color) {
+        serie.map { mes ->
+            Bars(
+                label = mes.mes.etiquetaCorta(),
+                values = listOf(
+                    Bars.Data(value = valorGrafico(mes.centimos), color = SolidColor(color))
+                )
+            )
+        }
+    }
+    GraficoColumnas(
+        datos = datos,
+        descripcion = "Gráfico de evolución del valor de las inversiones. " +
+            "Los importes exactos están en la tabla siguiente.",
+        altura = 230.dp,
+        propiedadesBarras = BarProperties(
+            thickness = 7.dp,
+            spacing = 2.dp,
+            cornerRadius = Bars.Data.Radius.Rectangle(topLeft = 2.dp, topRight = 2.dp)
+        )
+    )
+}
+
+@Composable
+private fun TablaEvolucion(serie: List<MesValorInversiones>) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            Text(
+                "Mes",
+                modifier = Modifier.weight(1.3f),
+                style = MaterialTheme.typography.labelMedium
+            )
+            Text(
+                "Valor",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelMedium,
+                textAlign = TextAlign.End
+            )
+        }
+        HorizontalDivider()
+        for (mes in serie) {
+            val etiqueta = mes.mes.etiqueta()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "$etiqueta: ${formatearEuros(mes.centimos)}"
+                    },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    etiqueta,
+                    modifier = Modifier.weight(1.3f),
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    formatearEuros(mes.centimos),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.End
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun colorTipo(tipo: TipoActivo): Color = when (tipo) {
+    TipoActivo.ACCIONES -> MaterialTheme.colorScheme.primary
+    TipoActivo.FONDOS -> MaterialTheme.colorScheme.secondary
+    TipoActivo.ORO -> MaterialTheme.colorScheme.tertiary
+    TipoActivo.INMUEBLES -> MaterialTheme.colorScheme.error
+    TipoActivo.OTROS -> MaterialTheme.colorScheme.outline
+}
+
+private fun formatearPorcentaje(porcentaje: BigDecimal): String =
+    "${porcentaje.toPlainString().replace('.', ',')} %"
