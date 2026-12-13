@@ -68,6 +68,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.hilt.compose)
 
+    // Recordatorio diario aproximado y persistente tras reinicios
+    implementation(libs.androidx.work.runtime.ktx)
+
     // Inyección de dependencias
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.aplicacion.data.repository.AuthError
 import com.example.aplicacion.data.repository.AuthRepository
+import com.example.aplicacion.data.repository.RecordatorioRepository
 import com.example.aplicacion.domain.acceso.Usuario
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -21,7 +22,8 @@ sealed interface EstadoSesion {
 
 @HiltViewModel
 class SesionViewModel @Inject constructor(
-    private val repositorio: AuthRepository
+    private val repositorio: AuthRepository,
+    private val recordatorio: RecordatorioRepository
 ) : ViewModel() {
 
     private val _estado = MutableStateFlow<EstadoSesion>(EstadoSesion.Comprobando)
@@ -53,7 +55,14 @@ class SesionViewModel @Inject constructor(
 
     // CERRAR SESIÓN (Ajustes o error al arrancar)
     fun salir() {
+        val uid = (_estado.value as? EstadoSesion.Conectado)?.usuario?.uid
         repositorio.cerrarSesion()
+        if (uid != null) {
+            recordatorio.cancelarAlCerrarSesion(uid)
+        } else {
+            // Sin uid no se puede distinguir la cuenta: se limpian todos los avisos locales.
+            recordatorio.cancelarTodos()
+        }
         _estado.value = EstadoSesion.SinSesion
     }
 }
