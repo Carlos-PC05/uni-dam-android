@@ -290,12 +290,17 @@ ceros, cambio de año, importes grandes y los estados de la pantalla.
 - **Inversiones** muestra la distribución actual por tipo de activo, con el
   importe y el porcentaje de cada tipo y el valor total. Si el total es cero, no
   se calculan porcentajes y se muestra un estado sin distribución.
+- La distribución usa la última valoración registrada, igual que la ficha, sin
+  depender de la zona horaria del dispositivo.
 - El **detalle** de cada inversión muestra su evolución mensual desde el mes de
-  compra; **Estadísticas** muestra la suma global de todas las inversiones.
+  compra; **Estadísticas** muestra la suma global de todas las inversiones. Las
+  acciones y el historial de valoraciones quedan antes de la evolución.
 - La evolución usa la última valoración conocida al cierre de cada mes, aporta
   cero antes de la compra y corta el mes actual en hoy. Las valoraciones son
   manuales: el crecimiento también refleja nuevas inversiones y no se etiqueta
   como rentabilidad ni patrimonio neto histórico.
+- Movimientos e inversiones cargan por separado: un error en una consulta no
+  oculta la otra sección, que conserva su propio reintento.
 - Se reutilizan `compose-charts` y los componentes de gráficos y tarjetas de las
   estadísticas de movimientos. No se crean colecciones nuevas. La decisión y el
   cálculo están documentados en
@@ -318,7 +323,8 @@ ceros, cambio de año, importes grandes y los estados de la pantalla.
    **1.650,00 €**.
 5. Edita ambas valoraciones a **0,00 €** y comprueba el estado sin distribución.
    Con una cuenta sin inversiones se muestran estados vacíos; en modo avión al
-   abrir Estadísticas aparece el error y **Reintentar** recupera los datos.
+   abrir Estadísticas aparecen los errores de movimientos e inversiones y cada
+   **Reintentar** recupera su sección.
 
 ## Integración continua
 

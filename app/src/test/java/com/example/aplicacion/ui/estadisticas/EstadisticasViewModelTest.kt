@@ -88,6 +88,12 @@ class EstadisticasViewModelTest {
         }
     )
 
+    private fun EstadisticasUiState.resumenCargado() =
+        (movimientos as? CargaEstadisticas.Cargada)?.datos
+
+    private fun EstadisticasUiState.evolucionCargada() =
+        (inversiones as? CargaEstadisticas.Cargada)?.datos
+
     @Test
     fun cargaLosMovimientosYLaEvolucionDeInversiones() = runTest {
         movimientos = listOf(
@@ -109,42 +115,70 @@ class EstadisticasViewModelTest {
 
         viewModel.cargar("ana")
 
-        val estado = viewModel.estado.value as EstadisticasUiState.Cargada
-        assertEquals(YearMonth.of(2026, 12), estado.resumen.mes)
-        assertEquals(3_000L.toBigInteger(), estado.resumen.totalGastos)
-        assertEquals(1, estado.resumen.gastosPorCategoria.size)
-        assertEquals(12, estado.resumen.serieMensual.size)
-        assertEquals(YearMonth.of(2026, 1), estado.evolucionInversiones.first().mes)
-        assertEquals(100_000L.toBigInteger(), estado.evolucionInversiones.first().centimos)
-        assertEquals(110_000L.toBigInteger(), estado.evolucionInversiones.last().centimos)
+        val estado = viewModel.estado.value
+        val resumen = checkNotNull(estado.resumenCargado())
+        val evolucion = checkNotNull(estado.evolucionCargada())
+        assertEquals(YearMonth.of(2026, 12), resumen.mes)
+        assertEquals(3_000L.toBigInteger(), resumen.totalGastos)
+        assertEquals(1, resumen.gastosPorCategoria.size)
+        assertEquals(12, resumen.serieMensual.size)
+        assertEquals(YearMonth.of(2026, 1), evolucion.first().mes)
+        assertEquals(100_000L.toBigInteger(), evolucion.first().centimos)
+        assertEquals(110_000L.toBigInteger(), evolucion.last().centimos)
         assertEquals(1, cargas)
         assertEquals(1, cargasInversiones)
     }
 
     @Test
-    fun unErrorRemotoSeMuestraYPermiteReintentar() = runTest {
+    fun unErrorDeMovimientosNoOcultaLasInversionesYPermiteReintentar() = runTest {
         error = ErrorRemoto("Sin conexión")
         viewModel.cargar("ana")
-        assertEquals(EstadisticasUiState.Error("Sin conexión"), viewModel.estado.value)
+
+        val conError = viewModel.estado.value
+        assertEquals(CargaEstadisticas.Error("Sin conexión"), conError.movimientos)
+        assertTrue(conError.inversiones is CargaEstadisticas.Cargada)
 
         error = null
         movimientos = listOf(Movimiento("cena", 3_000, hoy, CategoriaMovimiento.COMIDA))
-        viewModel.reintentar("ana")
+        viewModel.reintentarMovimientos("ana")
 
-        val estado = viewModel.estado.value as EstadisticasUiState.Cargada
-        assertEquals(3_000L.toBigInteger(), estado.resumen.totalGastos)
+        val recuperado = viewModel.estado.value
+        assertEquals(3_000L.toBigInteger(), checkNotNull(recuperado.resumenCargado()).totalGastos)
+        assertTrue(recuperado.inversiones is CargaEstadisticas.Cargada)
         assertEquals(2, cargas)
+        assertEquals(1, cargasInversiones)
     }
 
     @Test
-    fun unErrorAlCargarInversionesTambienSeMuestra() = runTest {
+    fun unErrorDeInversionesNoOcultaLosMovimientosYPermiteReintentar() = runTest {
+        movimientos = listOf(Movimiento("cena", 3_000, hoy, CategoriaMovimiento.COMIDA))
         errorInversiones = ErrorRemoto("No se pudieron cargar las inversiones")
         viewModel.cargar("ana")
 
+        val conError = viewModel.estado.value
+        assertEquals(3_000L.toBigInteger(), checkNotNull(conError.resumenCargado()).totalGastos)
         assertEquals(
-            EstadisticasUiState.Error("No se pudieron cargar las inversiones"),
-            viewModel.estado.value
+            CargaEstadisticas.Error("No se pudieron cargar las inversiones"),
+            conError.inversiones
         )
+
+        errorInversiones = null
+        inversiones = listOf(
+            inversion(
+                id = "acciones",
+                fechaCompra = LocalDate.of(2026, 1, 10),
+                importeCompraCentimos = 100_000
+            )
+        )
+        viewModel.reintentarInversiones("ana")
+
+        val recuperado = viewModel.estado.value
+        assertEquals(3_000L.toBigInteger(), checkNotNull(recuperado.resumenCargado()).totalGastos)
+        val evolucion = checkNotNull(recuperado.evolucionCargada())
+        assertEquals(YearMonth.of(2026, 1), evolucion.first().mes)
+        assertEquals(100_000L.toBigInteger(), evolucion.last().centimos)
+        assertEquals(1, cargas)
+        assertEquals(2, cargasInversiones)
     }
 
     @Test
@@ -154,15 +188,15 @@ class EstadisticasViewModelTest {
             Movimiento("diciembre", 3_000, hoy, CategoriaMovimiento.COMIDA)
         )
         viewModel.cargar("ana")
-        val evolucionAntes = (viewModel.estado.value as EstadisticasUiState.Cargada)
-            .evolucionInversiones
+        val evolucionAntes = checkNotNull(viewModel.estado.value.evolucionCargada())
 
         viewModel.cambiarMes(YearMonth.of(2026, 11))
 
-        val estado = viewModel.estado.value as EstadisticasUiState.Cargada
-        assertEquals(YearMonth.of(2026, 11), estado.resumen.mes)
-        assertEquals(2_000L.toBigInteger(), estado.resumen.totalGastos)
-        assertEquals(evolucionAntes, estado.evolucionInversiones)
+        val estado = viewModel.estado.value
+        val resumen = checkNotNull(estado.resumenCargado())
+        assertEquals(YearMonth.of(2026, 11), resumen.mes)
+        assertEquals(2_000L.toBigInteger(), resumen.totalGastos)
+        assertEquals(evolucionAntes, estado.evolucionCargada())
         assertEquals(1, cargas)
         assertEquals(1, cargasInversiones)
     }
@@ -179,7 +213,7 @@ class EstadisticasViewModelTest {
         )
         viewModel.cargar("ana")
         viewModel.cambiarMes(YearMonth.of(2026, 11))
-        assertTrue(viewModel.estado.value is EstadisticasUiState.Cargada)
+        assertTrue(viewModel.estado.value.resumenCargado() != null)
 
         inversiones = listOf(
             inversion(
@@ -190,10 +224,11 @@ class EstadisticasViewModelTest {
         )
         viewModel.cargar("luis")
 
-        val estado = viewModel.estado.value as EstadisticasUiState.Cargada
-        assertEquals(YearMonth.of(2026, 12), estado.resumen.mes)
-        assertEquals(YearMonth.of(2026, 2), estado.evolucionInversiones.first().mes)
-        assertEquals(200_000L.toBigInteger(), estado.evolucionInversiones.first().centimos)
+        val estado = viewModel.estado.value
+        assertEquals(YearMonth.of(2026, 12), checkNotNull(estado.resumenCargado()).mes)
+        val evolucion = checkNotNull(estado.evolucionCargada())
+        assertEquals(YearMonth.of(2026, 2), evolucion.first().mes)
+        assertEquals(200_000L.toBigInteger(), evolucion.first().centimos)
         assertEquals(2, cargas)
         assertEquals(2, cargasInversiones)
     }

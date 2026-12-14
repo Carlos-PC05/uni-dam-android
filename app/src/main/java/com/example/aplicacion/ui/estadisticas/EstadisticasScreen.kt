@@ -1,7 +1,6 @@
 package com.example.aplicacion.ui.estadisticas
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
@@ -39,6 +37,7 @@ import com.example.aplicacion.domain.efectivo.MesEstadisticas
 import com.example.aplicacion.domain.efectivo.ResumenEstadisticas
 import com.example.aplicacion.domain.inversiones.MesValorInversiones
 import com.example.aplicacion.ui.componentes.GraficoColumnas
+import com.example.aplicacion.ui.componentes.GraficoColumnasDesplazable
 import com.example.aplicacion.ui.componentes.MensajeError
 import com.example.aplicacion.ui.componentes.SeccionEvolucionInversiones
 import com.example.aplicacion.ui.componentes.SelectorMes
@@ -56,7 +55,8 @@ import java.time.YearMonth
 @Composable
 fun EstadisticasScreen(
     estado: EstadisticasUiState,
-    onReintentar: () -> Unit,
+    onReintentarMovimientos: () -> Unit,
+    onReintentarInversiones: () -> Unit,
     onCambiarMes: (YearMonth) -> Unit,
     onVolver: () -> Unit
 ) {
@@ -87,61 +87,69 @@ fun EstadisticasScreen(
             style = MaterialTheme.typography.bodyMedium
         )
 
-        when (estado) {
-            EstadisticasUiState.Cargando -> Row(
+        // Cada consulta tiene su propio estado: un fallo en inversiones no oculta
+        // los gráficos de movimientos, y viceversa.
+        when (val carga = estado.movimientos) {
+            CargaEstadisticas.Cargando -> Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 CircularProgressIndicator()
                 Text("Calculando tus estadísticas…")
             }
-            is EstadisticasUiState.Error -> {
-                MensajeError(estado.mensaje)
-                Button(onClick = onReintentar) {
-                    Text("Reintentar")
+            is CargaEstadisticas.Error -> {
+                MensajeError(carga.mensaje)
+                Button(onClick = onReintentarMovimientos) {
+                    Text("Reintentar movimientos")
                 }
             }
-            is EstadisticasUiState.Cargada -> ContenidoEstadisticas(
-                resumen = estado.resumen,
-                evolucionInversiones = estado.evolucionInversiones,
-                onCambiarMes = onCambiarMes
-            )
+            is CargaEstadisticas.Cargada -> ContenidoMovimientos(carga.datos, onCambiarMes)
+        }
+
+        when (val carga = estado.inversiones) {
+            CargaEstadisticas.Cargando -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CircularProgressIndicator()
+                Text("Calculando la evolución de tus inversiones…")
+            }
+            is CargaEstadisticas.Error -> {
+                MensajeError(carga.mensaje)
+                Button(onClick = onReintentarInversiones) {
+                    Text("Reintentar inversiones")
+                }
+            }
+            is CargaEstadisticas.Cargada -> SeccionEvolucionInversionesGlobal(carga.datos)
         }
     }
 }
 
 @Composable
-private fun ContenidoEstadisticas(
+private fun ContenidoMovimientos(
     resumen: ResumenEstadisticas,
-    evolucionInversiones: List<MesValorInversiones>,
     onCambiarMes: (YearMonth) -> Unit
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
-    ) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // Con letra grande se pasa antes a una sola columna para no cortar cifras
-            val pantallaAncha = maxWidth >= 720.dp * LocalDensity.current.fontScale
-            if (pantallaAncha) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp)
-                ) {
-                    SeccionGastos(resumen, onCambiarMes, Modifier.weight(1f))
-                    SeccionSerieMensual(resumen, Modifier.weight(1f))
-                }
-            } else {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(20.dp)
-                ) {
-                    SeccionGastos(resumen, onCambiarMes)
-                    SeccionSerieMensual(resumen)
-                }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Con letra grande se pasa antes a una sola columna para no cortar cifras
+        val pantallaAncha = maxWidth >= 720.dp * LocalDensity.current.fontScale
+        if (pantallaAncha) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                SeccionGastos(resumen, onCambiarMes, Modifier.weight(1f))
+                SeccionSerieMensual(resumen, Modifier.weight(1f))
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                SeccionGastos(resumen, onCambiarMes)
+                SeccionSerieMensual(resumen)
             }
         }
-        SeccionEvolucionInversionesGlobal(evolucionInversiones)
     }
 }
 
@@ -296,30 +304,17 @@ private fun GraficoSerieMensual(serie: List<MesEstadisticas>) {
             )
         }
     }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // Con letra grande o pantallas estrechas, las doce etiquetas necesitan más
-        // sitio: el gráfico se desplaza en horizontal en lugar de amontonarlas.
-        val anchoMinimo = 30.dp * serie.size.toFloat() * LocalDensity.current.fontScale
-        val anchoGrafico = maxOf(maxWidth, anchoMinimo)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-        ) {
-            GraficoColumnas(
-                datos = datos,
-                descripcion = "Gráfico de ingresos y gastos de los últimos doce meses. " +
-                    "Los importes exactos están en la tabla siguiente.",
-                altura = 230.dp,
-                propiedadesBarras = BarProperties(
-                    thickness = 7.dp,
-                    spacing = 2.dp,
-                    cornerRadius = Bars.Data.Radius.Rectangle(topLeft = 2.dp, topRight = 2.dp)
-                ),
-                modifier = Modifier.width(anchoGrafico)
-            )
-        }
-    }
+    GraficoColumnasDesplazable(
+        datos = datos,
+        descripcion = "Gráfico de ingresos y gastos de los últimos doce meses. " +
+            "Los importes exactos están en la tabla siguiente.",
+        altura = 230.dp,
+        propiedadesBarras = BarProperties(
+            thickness = 7.dp,
+            spacing = 2.dp,
+            cornerRadius = Bars.Data.Radius.Rectangle(topLeft = 2.dp, topRight = 2.dp)
+        )
+    )
 }
 
 @Composable

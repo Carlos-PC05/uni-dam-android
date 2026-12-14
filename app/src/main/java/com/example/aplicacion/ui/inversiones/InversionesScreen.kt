@@ -317,18 +317,6 @@ fun DetalleInversionScreen(
                         )
                     }
 
-                    val evolucion = remember(inversion) {
-                        calcularEvolucionInversiones(listOf(inversion), LocalDate.now())
-                    }
-                    SeccionEvolucionInversiones(
-                        serie = evolucion,
-                        titulo = "Evolución de esta inversión",
-                        descripcion = "Valor de esta inversión al cierre de cada mes, desde " +
-                            "la compra. El mes actual está en curso.",
-                        nota = "Las valoraciones son manuales: esta serie no mide la " +
-                            "rentabilidad de la inversión."
-                    )
-
                     if (eliminacion is EliminacionInversion.Fallida) MensajeError(eliminacion.mensaje)
 
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -387,6 +375,20 @@ fun DetalleInversionScreen(
                             onGuardar = { viewModel.guardarValoracion(usuario.uid, onDatosCambiados) }
                         )
                     }
+
+                    // La evolución puede tener cientos de filas: se deja al final
+                    // para no separar las acciones del resto de datos de la ficha.
+                    val evolucion = remember(inversion) {
+                        calcularEvolucionInversiones(listOf(inversion), LocalDate.now())
+                    }
+                    SeccionEvolucionInversiones(
+                        serie = evolucion,
+                        titulo = "Evolución de esta inversión",
+                        descripcion = "Valor de esta inversión al cierre de cada mes, desde " +
+                            "la compra. El mes actual está en curso.",
+                        nota = "Las valoraciones son manuales: esta serie no mide la " +
+                            "rentabilidad de la inversión."
+                    )
                 }
             }
         }

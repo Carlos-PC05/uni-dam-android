@@ -83,7 +83,7 @@ class EstadisticasInversionesTest {
             )
         )
 
-        val distribucion = calcularDistribucionInversiones(inversiones, hoy)
+        val distribucion = calcularDistribucionInversiones(inversiones)
 
         assertEquals(
             listOf(
@@ -161,10 +161,10 @@ class EstadisticasInversionesTest {
     }
 
     @Test
-    fun elMesActualSeCortaEnHoyYNoUsaValoracionesFuturas() {
+    fun laDistribucionUsaLaUltimaValoracionAunqueSeaPosteriorAHoy() {
         val compra = LocalDate.of(2026, 11, 1)
         val inversion = inversion(
-            id = "futuro",
+            id = "zona-horaria",
             tipo = TipoActivo.ORO,
             fechaCompra = compra,
             importeCompraCentimos = 100_000,
@@ -175,10 +175,13 @@ class EstadisticasInversionesTest {
         )
 
         val serie = calcularEvolucionInversiones(listOf(inversion), hoy)
-        val distribucion = calcularDistribucionInversiones(listOf(inversion), hoy)
+        val distribucion = calcularDistribucionInversiones(listOf(inversion))
 
+        // La evolución cierra el mes actual en hoy, pero la distribución coincide
+        // con la última valoración que muestra la ficha, sin depender de la zona.
         assertEquals(100_000L.toBigInteger(), serie.last().centimos)
-        assertEquals(100_000L.toBigInteger(), distribucion.single().centimos)
+        assertEquals(130_000L.toBigInteger(), distribucion.single().centimos)
+        assertEquals(inversion.valorActualCentimos.toBigInteger(), distribucion.single().centimos)
     }
 
     @Test
@@ -199,7 +202,7 @@ class EstadisticasInversionesTest {
             )
         )
 
-        val distribucion = calcularDistribucionInversiones(inversiones, hoy)
+        val distribucion = calcularDistribucionInversiones(inversiones)
 
         assertEquals(2, distribucion.size)
         assertEquals(100_000L.toBigInteger(), distribucion.first().centimos)

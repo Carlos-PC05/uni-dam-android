@@ -26,22 +26,24 @@ data class ResumenInversiones(
 )
 
 /**
- * Distribución actual por tipo: suma el último valor conocido de cada inversión
- * (última valoración hasta [hoy]; si no hay, el importe de compra).
+ * Distribución actual por tipo: suma la última valoración guardada de cada
+ * inversión (si no hay, el importe de compra), igual que el listado y la ficha.
+ *
+ * No se recorta por el día local: el listado tampoco lo hace y, con otra zona
+ * horaria, la distribución podría mostrar un importe distinto al de la ficha.
+ * La evolución mensual sí aplica el corte en hoy porque cada mes tiene su cierre.
  *
  * Si el total es cero no se calculan porcentajes: devuelve una lista vacía para
  * que la interfaz muestre un estado sin distribución y nunca divida por cero.
  */
 fun calcularDistribucionInversiones(
-    inversiones: List<Inversion>,
-    hoy: LocalDate
+    inversiones: List<Inversion>
 ): List<ValorPorTipo> {
-    val vigentes = inversiones.filter { !it.fechaCompra.isAfter(hoy) }
     var total = BigInteger.ZERO
     val porTipo = mutableMapOf<TipoActivo, BigInteger>()
 
-    for (inversion in vigentes) {
-        val valor = valorConocidoCentimos(inversion, hoy).toBigInteger()
+    for (inversion in inversiones) {
+        val valor = inversion.valorActualCentimos.toBigInteger()
         total += valor
         porTipo[inversion.tipo] = (porTipo[inversion.tipo] ?: BigInteger.ZERO) + valor
     }
@@ -95,7 +97,7 @@ fun calcularResumenInversiones(
     inversiones: List<Inversion>,
     hoy: LocalDate
 ): ResumenInversiones {
-    val distribucion = calcularDistribucionInversiones(inversiones, hoy)
+    val distribucion = calcularDistribucionInversiones(inversiones)
     val total = distribucion.fold(BigInteger.ZERO) { acumulado, valor -> acumulado + valor.centimos }
     return ResumenInversiones(
         totalCentimos = total,

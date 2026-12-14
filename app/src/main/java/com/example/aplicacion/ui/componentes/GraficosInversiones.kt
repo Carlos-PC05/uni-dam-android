@@ -6,13 +6,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,13 +31,14 @@ import com.example.aplicacion.domain.inversiones.Inversion
 import com.example.aplicacion.domain.inversiones.MesValorInversiones
 import com.example.aplicacion.domain.inversiones.TipoActivo
 import com.example.aplicacion.domain.inversiones.ValorPorTipo
-import com.example.aplicacion.domain.inversiones.calcularResumenInversiones
+import com.example.aplicacion.domain.inversiones.calcularDistribucionInversiones
 import ir.ehsannarmani.compose_charts.models.BarProperties
 import ir.ehsannarmani.compose_charts.models.Bars
 import java.math.BigDecimal
-import java.time.LocalDate
+import java.math.BigInteger
 
 private const val MESES_GRAFICO_INVERSIONES = 12
+private const val FILAS_TABLA_SIN_DESPLAZAMIENTO = 12
 
 /**
  * Distribución actual del valor de las inversiones por tipo de activo. Los
@@ -43,9 +49,13 @@ fun SeccionDistribucionInversiones(
     inversiones: List<Inversion>,
     modifier: Modifier = Modifier
 ) {
-    val hoy = LocalDate.now()
-    val resumen = remember(inversiones, hoy) {
-        calcularResumenInversiones(inversiones, hoy)
+    // La tarjeta solo necesita el reparto actual; la evolución se calcula en las
+    // pantallas que realmente la muestran.
+    val distribucion = remember(inversiones) {
+        calcularDistribucionInversiones(inversiones)
+    }
+    val total = remember(distribucion) {
+        distribucion.fold(BigInteger.ZERO) { acumulado, valor -> acumulado + valor.centimos }
     }
     TarjetaSeccion(modifier) {
         Text("Distribución actual", style = MaterialTheme.typography.titleLarge)
@@ -55,12 +65,12 @@ fun SeccionDistribucionInversiones(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        if (resumen.totalCentimos.signum() == 0) {
+        if (total.signum() == 0) {
             Text("El valor actual total es 0,00 €, así que no hay distribución que mostrar.")
         } else {
-            GraficoDistribucion(resumen.distribucionPorTipo)
+            GraficoDistribucion(distribucion)
             HorizontalDivider()
-            for (valor in resumen.distribucionPorTipo) {
+            for (valor in distribucion) {
                 FilaDistribucion(valor)
             }
             HorizontalDivider()
@@ -74,7 +84,7 @@ fun SeccionDistribucionInversiones(
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    formatearEuros(resumen.totalCentimos),
+                    formatearEuros(total),
                     style = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.End
                 )
@@ -225,7 +235,7 @@ private fun GraficoEvolucion(serie: List<MesValorInversiones>) {
             )
         }
     }
-    GraficoColumnas(
+    GraficoColumnasDesplazable(
         datos = datos,
         descripcion = "Gráfico de evolución del valor de las inversiones. " +
             "Los importes exactos están en la tabla siguiente.",
@@ -255,29 +265,54 @@ private fun TablaEvolucion(serie: List<MesValorInversiones>) {
             )
         }
         HorizontalDivider()
-        for (mes in serie) {
-            val etiqueta = mes.mes.etiqueta()
-            Row(
+        if (serie.size <= FILAS_TABLA_SIN_DESPLAZAMIENTO) {
+            for (mes in serie) FilaEvolucion(mes)
+        } else {
+            // Un histórico de varios años no debe componerse entero de golpe.
+            val estadoLista = rememberLazyListState()
+            LaunchedEffect(serie) {
+                estadoLista.scrollToItem(serie.lastIndex)
+            }
+            LazyColumn(
+                state = estadoLista,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = "$etiqueta: ${formatearEuros(mes.centimos)}"
-                    },
-                verticalAlignment = Alignment.CenterVertically
+                    .height(320.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    etiqueta,
-                    modifier = Modifier.weight(1.3f),
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text(
-                    formatearEuros(mes.centimos),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodySmall,
-                    textAlign = TextAlign.End
-                )
+                items(serie, key = { it.mes }) { mes -> FilaEvolucion(mes) }
             }
+            Text(
+                "Desliza dentro de la tabla para consultar todo el histórico.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
+    }
+}
+
+@Composable
+private fun FilaEvolucion(mes: MesValorInversiones) {
+    val etiqueta = mes.mes.etiqueta()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                contentDescription = "$etiqueta: ${formatearEuros(mes.centimos)}"
+            },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            etiqueta,
+            modifier = Modifier.weight(1.3f),
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text(
+            formatearEuros(mes.centimos),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall,
+            textAlign = TextAlign.End
+        )
     }
 }
 

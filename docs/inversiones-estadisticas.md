@@ -39,9 +39,12 @@ La lógica está en
 
 ### Distribución actual
 
-- Se suma el **último valor conocido** de cada inversión: la última valoración
-  con fecha igual o anterior a hoy. Si no hay valoraciones, se usa el importe de
-  compra.
+- Se usa la **última valoración registrada** de cada inversión, igual que el
+  listado y la ficha; si no hay valoraciones, se usa el importe de compra.
+- La distribución **no recorta por la fecha local**: si el dispositivo está en
+  otra zona horaria y aún no es el día de la última valoración, la ficha y la
+  distribución siguen mostrando el mismo importe. El corte en hoy se reserva para
+  la evolución mensual, que necesita cerrar cada mes.
 - Las inversiones se agrupan por `TipoActivo`; no se agrupan los registros
   individuales.
 - Los porcentajes se calculan con `BigDecimal` y un decimal, redondeando al
@@ -51,7 +54,7 @@ La lógica está en
   Así nunca se divide por cero.
 - Los tipos con valor cero se incluyen con un 0,0 % cuando el total global no
   es cero, para que el usuario vea que el tipo existe pero no aporta valor.
-- Se ignoran las valoraciones posteriores a hoy y las anteriores a la compra.
+- Se ignoran las valoraciones anteriores a la compra.
 
 ### Evolución mensual
 
@@ -84,16 +87,23 @@ La lógica está en
 
 ## Interfaz, estados y accesibilidad
 
-- **Cargando** mientras se consultan los datos; **Error** con mensaje y botón
-  **Reintentar** si falla la lectura remota; **Cargada** con las secciones.
+- Movimientos e inversiones se consultan por separado: cada sección tiene su
+  propio estado **Cargando**, **Error** con **Reintentar** o sus datos. Si falla
+  una consulta, la otra sigue visible.
 - Sin inversiones se muestran estados vacíos legibles. Con total cero, la
   distribución explica que no hay porcentajes que mostrar.
 - En teléfono se usa una columna; a partir de 720 dp (ajustados por el tamaño de
   letra del sistema) las dos secciones de movimientos pasan a dos columnas. La
   evolución de inversiones ocupa el ancho completo.
+- En el detalle, **Editar**, **Eliminar** y el historial de valoraciones están
+  antes de la evolución para no quedar detrás de una tabla de varios años. Si el
+  histórico supera doce meses, la tabla usa una lista perezosa con altura
+  limitada y desplazamiento propio, y solo compone las filas visibles.
 - Cada gráfico lleva una descripción breve y las cifras exactas están en listas
   o tablas accesibles. Los tipos se identifican por nombre, importe y
-  porcentaje, no solo por color.
+  porcentaje, no solo por color. Las etiquetas del gráfico mensual de
+  inversiones usan el mismo desplazamiento horizontal que el de movimientos
+  cuando no caben con letra grande o en pantallas estrechas.
 - Los textos explican que las valoraciones son manuales, que las nuevas
   inversiones afectan al total y que la serie no es una medida de rentabilidad.
 
@@ -107,14 +117,15 @@ comprueba:
 - agrupación por tipo, suma de varias inversiones y porcentajes;
 - total cero sin distribución ni división por cero;
 - ceros antes de cada compra y series con varias inversiones;
-- mes actual parcial y valoraciones futuras ignoradas;
+- distribución con la última valoración aunque sea posterior a hoy, manteniendo
+  el corte de la evolución mensual;
 - cuenta sin inversiones;
 - importes mayores que `Long` sin perder precisión.
 
 `app/src/test/java/com/example/aplicacion/ui/estadisticas/EstadisticasViewModelTest.kt`
-comprueba la carga conjunta de movimientos e inversiones, los errores de ambos
-repositorios, el reintento, el cambio de mes sin nueva consulta y el cambio de
-usuario.
+comprueba la carga conjunta de movimientos e inversiones, los errores
+independientes de cada repositorio, el reintento de una sola sección, el cambio
+de mes sin nueva consulta y el cambio de usuario.
 
 ```powershell
 .\gradlew.bat :app:testDebugUnitTest :app:lintDebug
@@ -146,7 +157,8 @@ Usa una cuenta de prueba nueva y fechas pasadas del año actual.
    el estado sin distribución porque el total es cero. Restaura después los
    importes.
 7. Con una cuenta sin inversiones comprueba los estados vacíos de Inversiones,
-   del detalle y de Estadísticas. En modo avión al abrir Estadísticas aparece el
-   error y **Reintentar** recupera los datos sin cerrar la sesión.
+   del detalle y de Estadísticas. En modo avión al abrir Estadísticas aparecen
+   los errores de movimientos e inversiones; **Reintentar movimientos** y
+   **Reintentar inversiones** recuperan cada sección sin cerrar la sesión.
 8. Prueba en el emulador de teléfono y en una ventana ancha: la distribución y
    la evolución se adaptan y no se cortan importes, porcentajes ni acciones.
