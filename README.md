@@ -250,6 +250,41 @@ La aplicación borra los documentos del historial en la misma transacción.
 Firestore limita el tamaño de esa transacción y sus reglas no pueden verificar
 todos los documentos de una subcolección arbitraria.
 
+## Estadísticas de gastos y flujo mensual
+
+- **Inicio → Ver estadísticas** muestra los gastos por categoría del mes elegido
+  y los ingresos/gastos de los últimos doce meses.
+- Los ingresos no cuentan como gasto. La serie termina en el mes actual, rellena
+  con cero los meses sin movimientos y trata el mes en curso como parcial.
+- Las inversiones, los ajustes de efectivo y la deuda no forman parte del flujo
+  cotidiano y no se incluyen. Los importes se agregan en céntimos con precisión
+  entera y se muestran en euros.
+- Cada gráfico se acompaña de una lista o tabla con las cifras exactas, de modo
+  que la información no depende solo del color. La pantalla usa una columna en
+  teléfono y dos en pantallas anchas.
+- Se reutiliza `compose-charts`, la misma librería del gráfico de Inicio, sin
+  añadir configuraciones ajenas al MVP. La decisión y el cálculo están
+  documentados en [docs/estadisticas.md](docs/estadisticas.md).
+
+### Demostración de las estadísticas
+
+Continúa con la cuenta de la demostración de T04 (ingreso de **500,00 €**,
+gasto de **200,00 €** en Comida y saldo de **1.000,00 €**).
+
+1. Registra un gasto de **50,00 €** en **Transporte** con la fecha de hoy.
+2. En **Inicio**, pulsa **Ver estadísticas**: Comida muestra **200,00 €**,
+   Transporte **50,00 €** y el total **250,00 €**; el ingreso no aparece.
+3. La serie de doce meses muestra el mes actual con **+500,00 €** de ingresos y
+   **250,00 €** de gastos; los meses anteriores aparecen a cero.
+4. Elige el mes anterior: las categorías quedan vacías y la serie no cambia.
+5. Edita el gasto de Comida a **250,00 €** y vuelve a abrir Estadísticas: el
+   total pasa a **300,00 €**, tanto en la categoría como en el mes actual.
+6. Con una cuenta sin movimientos se muestran estados vacíos; en modo avión al
+   abrir la pantalla aparece el error y **Reintentar** recupera los datos.
+
+Las pruebas unitarias cubren agregaciones, exclusión de ingresos, doce meses,
+ceros, cambio de año, importes grandes y los estados de la pantalla.
+
 ## Integración continua
 
 Los PR hacia `main` ejecutan cuatro jobs en paralelo: **Pruebas unitarias**,

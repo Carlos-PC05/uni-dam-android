@@ -50,6 +50,8 @@ import com.example.aplicacion.ui.ajustes.AjustesScreen
 import com.example.aplicacion.ui.auth.BienvenidaScreen
 import com.example.aplicacion.ui.auth.LoginScreen
 import com.example.aplicacion.ui.auth.RegistroScreen
+import com.example.aplicacion.ui.estadisticas.EstadisticasScreen
+import com.example.aplicacion.ui.estadisticas.EstadisticasViewModel
 import com.example.aplicacion.ui.inicio.InicioScreen
 import com.example.aplicacion.ui.inicio.InicioUiState
 import com.example.aplicacion.ui.inicio.InicioViewModel
@@ -139,6 +141,7 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
     val rutaActual = when (val ruta = entradaActual?.destination?.route) {
         Rutas.DETALLE_MOVIMIENTO -> Rutas.MOVIMIENTOS
         Rutas.DETALLE_INVERSION -> Rutas.INVERSIONES
+        Rutas.ESTADISTICAS -> Rutas.INICIO
         else -> ruta
     }
 
@@ -198,6 +201,7 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                                     inversiones = inversiones.carga,
                                     onIrAMovimientos = { irASeccion(navController, Rutas.MOVIMIENTOS) },
                                     onIrAInversiones = { irASeccion(navController, Rutas.INVERSIONES) },
+                                    onIrAEstadisticas = { navController.navigate(Rutas.ESTADISTICAS) },
                                     onReintentarMovimientos = { movimientosVm.cargarSiHaceFalta(usuario.uid) },
                                     onReintentarInversiones = { inversionesVm.cargarSiHaceFalta(usuario.uid) },
                                     onMovimientosConfirmados = { movimientosVm.sustituirMovimientos(usuario.uid, it) }
@@ -276,6 +280,23 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                                 onVolver = { navController.popBackStack() }
                             )
                         }
+                    }
+                    composable(Rutas.ESTADISTICAS) {
+                        val estadisticasVm: EstadisticasViewModel = hiltViewModel()
+                        val estado by estadisticasVm.estado.collectAsStateWithLifecycle()
+                        LaunchedEffect(usuario.uid, estadisticasVm) {
+                            estadisticasVm.cargar(usuario.uid)
+                        }
+                        EstadisticasScreen(
+                            estado = estado,
+                            onReintentar = { estadisticasVm.reintentar(usuario.uid) },
+                            onCambiarMes = estadisticasVm::cambiarMes,
+                            onVolver = {
+                                if (!navController.popBackStack()) {
+                                    irASeccion(navController, Rutas.INICIO)
+                                }
+                            }
+                        )
                     }
                     composable(Rutas.AJUSTES) {
                         AjustesScreen(usuario = usuario, onCerrarSesion = onCerrarSesion)

@@ -73,6 +73,7 @@ fun InicioScreen(
     inversiones: CargaInversiones,
     onIrAMovimientos: () -> Unit,
     onIrAInversiones: () -> Unit,
+    onIrAEstadisticas: () -> Unit,
     onReintentarMovimientos: () -> Unit,
     onReintentarInversiones: () -> Unit,
     onMovimientosConfirmados: (List<Movimiento>) -> Unit
@@ -150,6 +151,11 @@ fun InicioScreen(
                 onCambiarSigno = viewModel::cambiarSigno,
                 onGuardar = { viewModel.guardar(usuario.uid) }
             )
+        }
+        // Estadísticas carga sus propios movimientos, así que debe seguir siendo
+        // accesible aunque fallen el saldo o los movimientos de Inicio.
+        TextButton(onClick = onIrAEstadisticas, modifier = Modifier.fillMaxWidth()) {
+            Text("Ver estadísticas")
         }
     }
 }
