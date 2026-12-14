@@ -289,7 +289,12 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                         }
                         EstadisticasScreen(
                             estado = estado,
-                            onReintentar = { estadisticasVm.reintentar(usuario.uid) },
+                            onReintentarMovimientos = {
+                                estadisticasVm.reintentarMovimientos(usuario.uid)
+                            },
+                            onReintentarInversiones = {
+                                estadisticasVm.reintentarInversiones(usuario.uid)
+                            },
                             onCambiarMes = estadisticasVm::cambiarMes,
                             onVolver = {
                                 if (!navController.popBackStack()) {

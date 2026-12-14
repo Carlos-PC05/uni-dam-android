@@ -1,18 +1,14 @@
 package com.example.aplicacion.ui.estadisticas
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
@@ -22,7 +18,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,41 +35,28 @@ import com.example.aplicacion.domain.efectivo.CategoriaMovimiento
 import com.example.aplicacion.domain.efectivo.GastoPorCategoria
 import com.example.aplicacion.domain.efectivo.MesEstadisticas
 import com.example.aplicacion.domain.efectivo.ResumenEstadisticas
+import com.example.aplicacion.domain.inversiones.MesValorInversiones
+import com.example.aplicacion.ui.componentes.GraficoColumnas
+import com.example.aplicacion.ui.componentes.GraficoColumnasDesplazable
 import com.example.aplicacion.ui.componentes.MensajeError
+import com.example.aplicacion.ui.componentes.SeccionEvolucionInversiones
 import com.example.aplicacion.ui.componentes.SelectorMes
+import com.example.aplicacion.ui.componentes.TarjetaSeccion
 import com.example.aplicacion.ui.componentes.etiqueta
+import com.example.aplicacion.ui.componentes.etiquetaCorta
 import com.example.aplicacion.ui.componentes.formatearEuros
 import com.example.aplicacion.ui.componentes.formatearEurosConSigno
+import com.example.aplicacion.ui.componentes.valorGrafico
 import com.example.aplicacion.ui.theme.colorImportePositivo
-import ir.ehsannarmani.compose_charts.ColumnChart
 import ir.ehsannarmani.compose_charts.models.BarProperties
 import ir.ehsannarmani.compose_charts.models.Bars
-import ir.ehsannarmani.compose_charts.models.DividerProperties
-import ir.ehsannarmani.compose_charts.models.GridProperties
-import ir.ehsannarmani.compose_charts.models.HorizontalIndicatorProperties
-import ir.ehsannarmani.compose_charts.models.LabelHelperProperties
-import ir.ehsannarmani.compose_charts.models.LabelProperties
-import ir.ehsannarmani.compose_charts.models.PopupProperties
-import ir.ehsannarmani.compose_charts.models.ZeroLineProperties
-import java.math.BigDecimal
-import java.math.BigInteger
 import java.time.YearMonth
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val ESPANOL = Locale.forLanguageTag("es-ES")
-private val FORMATO_MES_CORTO = DateTimeFormatter.ofPattern("LLL", ESPANOL)
-
-private fun YearMonth.etiquetaCorta(): String =
-    format(FORMATO_MES_CORTO).lowercase(ESPANOL).trimEnd('.')
-
-// El gráfico solo necesita una escala visual; los importes exactos se muestran en las tablas
-private fun enEuros(centimos: BigInteger): Double = BigDecimal(centimos, 2).toDouble()
 
 @Composable
 fun EstadisticasScreen(
     estado: EstadisticasUiState,
-    onReintentar: () -> Unit,
+    onReintentarMovimientos: () -> Unit,
+    onReintentarInversiones: () -> Unit,
     onCambiarMes: (YearMonth) -> Unit,
     onVolver: () -> Unit
 ) {
@@ -98,33 +80,53 @@ fun EstadisticasScreen(
             textAlign = TextAlign.Center
         )
         Text(
-            "Consulta en qué se va tu dinero y cómo evoluciona tu flujo de caja. " +
-                "El flujo cotidiano no incluye inversiones, ajustes de efectivo ni deuda.",
+            "Consulta en qué se va tu dinero, cómo evoluciona tu flujo de caja y el valor " +
+                "de tus inversiones. El flujo cotidiano no incluye inversiones, ajustes de " +
+                "efectivo ni deuda.",
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyMedium
         )
 
-        when (estado) {
-            EstadisticasUiState.Cargando -> Row(
+        // Cada consulta tiene su propio estado: un fallo en inversiones no oculta
+        // los gráficos de movimientos, y viceversa.
+        when (val carga = estado.movimientos) {
+            CargaEstadisticas.Cargando -> Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 CircularProgressIndicator()
                 Text("Calculando tus estadísticas…")
             }
-            is EstadisticasUiState.Error -> {
-                MensajeError(estado.mensaje)
-                Button(onClick = onReintentar) {
-                    Text("Reintentar")
+            is CargaEstadisticas.Error -> {
+                MensajeError(carga.mensaje)
+                Button(onClick = onReintentarMovimientos) {
+                    Text("Reintentar movimientos")
                 }
             }
-            is EstadisticasUiState.Cargada -> ContenidoEstadisticas(estado.resumen, onCambiarMes)
+            is CargaEstadisticas.Cargada -> ContenidoMovimientos(carga.datos, onCambiarMes)
+        }
+
+        when (val carga = estado.inversiones) {
+            CargaEstadisticas.Cargando -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CircularProgressIndicator()
+                Text("Calculando la evolución de tus inversiones…")
+            }
+            is CargaEstadisticas.Error -> {
+                MensajeError(carga.mensaje)
+                Button(onClick = onReintentarInversiones) {
+                    Text("Reintentar inversiones")
+                }
+            }
+            is CargaEstadisticas.Cargada -> SeccionEvolucionInversionesGlobal(carga.datos)
         }
     }
 }
 
 @Composable
-private fun ContenidoEstadisticas(
+private fun ContenidoMovimientos(
     resumen: ResumenEstadisticas,
     onCambiarMes: (YearMonth) -> Unit
 ) {
@@ -152,12 +154,24 @@ private fun ContenidoEstadisticas(
 }
 
 @Composable
+private fun SeccionEvolucionInversionesGlobal(evolucion: List<MesValorInversiones>) {
+    SeccionEvolucionInversiones(
+        serie = evolucion,
+        titulo = "Evolución de las inversiones",
+        descripcion = "Suma del valor de todas tus inversiones al cierre de cada mes, " +
+            "desde la primera compra. El mes actual está en curso.",
+        nota = "Las valoraciones son manuales. El crecimiento también incluye nuevas " +
+            "inversiones: no es rentabilidad ni patrimonio neto histórico."
+    )
+}
+
+@Composable
 private fun SeccionGastos(
     resumen: ResumenEstadisticas,
     onCambiarMes: (YearMonth) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Tarjeta(modifier) {
+    TarjetaSeccion(modifier) {
         Text("Gastos por categoría", style = MaterialTheme.typography.titleLarge)
         SelectorMes(resumen.mes, onCambiarMes)
         Text(
@@ -200,39 +214,23 @@ private fun GraficoGastos(mes: YearMonth, gastos: List<GastoPorCategoria>) {
                 label = gasto.categoria.nombre,
                 values = listOf(
                     Bars.Data(
-                        value = enEuros(gasto.centimos),
+                        value = valorGrafico(gasto.centimos),
                         color = SolidColor(colores[indice])
                     )
                 )
             )
         }
     }
-    ColumnChart(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(200.dp)
-            .semantics {
-                contentDescription = "Gráfico de gastos por categoría de ${mes.etiqueta()}. " +
-                    "Los importes exactos están en la lista siguiente."
-            },
-        data = datos,
-        barProperties = BarProperties(
+    GraficoColumnas(
+        datos = datos,
+        descripcion = "Gráfico de gastos por categoría de ${mes.etiqueta()}. " +
+            "Los importes exactos están en la lista siguiente.",
+        altura = 200.dp,
+        propiedadesBarras = BarProperties(
             thickness = 20.dp,
             spacing = 10.dp,
             cornerRadius = Bars.Data.Radius.Rectangle(topLeft = 4.dp, topRight = 4.dp)
-        ),
-        labelProperties = LabelProperties(
-            enabled = true,
-            textStyle = MaterialTheme.typography.labelSmall.copy(
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        ),
-        indicatorProperties = HorizontalIndicatorProperties(enabled = false),
-        labelHelperProperties = LabelHelperProperties(enabled = false),
-        gridProperties = GridProperties(enabled = false),
-        dividerProperties = DividerProperties(enabled = false),
-        zeroLineProperties = ZeroLineProperties(enabled = false),
-        popupProperties = PopupProperties(enabled = false)
+        )
     )
 }
 
@@ -269,7 +267,7 @@ private fun SeccionSerieMensual(
 ) {
     val serie = resumen.serieMensual
     val hayDatos = serie.any { it.ingresos.signum() != 0 || it.gastos.signum() != 0 }
-    Tarjeta(modifier) {
+    TarjetaSeccion(modifier) {
         Text("Ingresos y gastos", style = MaterialTheme.typography.titleLarge)
         if (serie.isNotEmpty()) {
             Text(
@@ -300,51 +298,23 @@ private fun GraficoSerieMensual(serie: List<MesEstadisticas>) {
             Bars(
                 label = mes.mes.etiquetaCorta(),
                 values = listOf(
-                    Bars.Data(value = enEuros(mes.ingresos), color = SolidColor(ingreso)),
-                    Bars.Data(value = enEuros(mes.gastos), color = SolidColor(gasto))
+                    Bars.Data(value = valorGrafico(mes.ingresos), color = SolidColor(ingreso)),
+                    Bars.Data(value = valorGrafico(mes.gastos), color = SolidColor(gasto))
                 )
             )
         }
     }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // Con letra grande o pantallas estrechas, las doce etiquetas necesitan más
-        // sitio: el gráfico se desplaza en horizontal en lugar de amontonarlas.
-        val anchoMinimo = 30.dp * serie.size.toFloat() * LocalDensity.current.fontScale
-        val anchoGrafico = maxOf(maxWidth, anchoMinimo)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-        ) {
-            ColumnChart(
-                modifier = Modifier
-                    .width(anchoGrafico)
-                    .height(230.dp)
-                    .semantics {
-                        contentDescription = "Gráfico de ingresos y gastos de los últimos doce meses. " +
-                            "Los importes exactos están en la tabla siguiente."
-                    },
-                data = datos,
-                barProperties = BarProperties(
-                    thickness = 7.dp,
-                    spacing = 2.dp,
-                    cornerRadius = Bars.Data.Radius.Rectangle(topLeft = 2.dp, topRight = 2.dp)
-                ),
-                labelProperties = LabelProperties(
-                    enabled = true,
-                    textStyle = MaterialTheme.typography.labelSmall.copy(
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                ),
-                indicatorProperties = HorizontalIndicatorProperties(enabled = false),
-                labelHelperProperties = LabelHelperProperties(enabled = false),
-                gridProperties = GridProperties(enabled = false),
-                dividerProperties = DividerProperties(enabled = false),
-                zeroLineProperties = ZeroLineProperties(enabled = false),
-                popupProperties = PopupProperties(enabled = false)
-            )
-        }
-    }
+    GraficoColumnasDesplazable(
+        datos = datos,
+        descripcion = "Gráfico de ingresos y gastos de los últimos doce meses. " +
+            "Los importes exactos están en la tabla siguiente.",
+        altura = 230.dp,
+        propiedadesBarras = BarProperties(
+            thickness = 7.dp,
+            spacing = 2.dp,
+            cornerRadius = Bars.Data.Radius.Rectangle(topLeft = 2.dp, topRight = 2.dp)
+        )
+    )
 }
 
 @Composable
@@ -432,24 +402,6 @@ private fun FilaMes(mes: MesEstadisticas) {
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodySmall,
             textAlign = TextAlign.End
-        )
-    }
-}
-
-@Composable
-private fun Tarjeta(
-    modifier: Modifier = Modifier,
-    contenido: @Composable ColumnScope.() -> Unit
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            content = contenido
         )
     }
 }

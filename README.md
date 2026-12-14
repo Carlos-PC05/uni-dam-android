@@ -285,6 +285,47 @@ gasto de **200,00 €** en Comida y saldo de **1.000,00 €**).
 Las pruebas unitarias cubren agregaciones, exclusión de ingresos, doce meses,
 ceros, cambio de año, importes grandes y los estados de la pantalla.
 
+## Distribución y evolución de inversiones
+
+- **Inversiones** muestra la distribución actual por tipo de activo, con el
+  importe y el porcentaje de cada tipo y el valor total. Si el total es cero, no
+  se calculan porcentajes y se muestra un estado sin distribución.
+- La distribución usa la última valoración registrada, igual que la ficha, sin
+  depender de la zona horaria del dispositivo.
+- El **detalle** de cada inversión muestra su evolución mensual desde el mes de
+  compra; **Estadísticas** muestra la suma global de todas las inversiones. Las
+  acciones y el historial de valoraciones quedan antes de la evolución.
+- La evolución usa la última valoración conocida al cierre de cada mes, aporta
+  cero antes de la compra y corta el mes actual en hoy. Las valoraciones son
+  manuales: el crecimiento también refleja nuevas inversiones y no se etiqueta
+  como rentabilidad ni patrimonio neto histórico.
+- Movimientos e inversiones cargan por separado: un error en una consulta no
+  oculta la otra sección, que conserva su propio reintento.
+- Se reutilizan `compose-charts` y los componentes de gráficos y tarjetas de las
+  estadísticas de movimientos. No se crean colecciones nuevas. La decisión y el
+  cálculo están documentados en
+  [docs/inversiones-estadisticas.md](docs/inversiones-estadisticas.md).
+
+### Demostración de la evolución de inversiones
+
+1. Crea una inversión de **1.000,00 €** en **Acciones** con fecha de compra del
+   **10 de enero de 2026**. Abre su detalle y añade una valoración de
+   **1.100,00 €** con fecha del **15 de marzo de 2026**.
+2. Comprueba que enero y febrero muestran **1.000,00 €** y que desde marzo el
+   valor es **1.100,00 €**. En **Inversiones**, Acciones aparece con
+   **1.100,00 €**, **100,0 %** y el total **1.100,00 €**.
+3. Registra **500,00 €** en **Fondos** el **10 de abril de 2026** y añade una
+   valoración de **550,00 €** el **10 de mayo de 2026**. La distribución pasa a
+   Acciones **1.100,00 € (66,7 %)** y Fondos **550,00 € (33,3 %)**, total
+   **1.650,00 €**.
+4. En **Inicio → Ver estadísticas**, la evolución global muestra enero
+   **1.000,00 €**, marzo **1.100,00 €**, abril **1.600,00 €** y desde mayo
+   **1.650,00 €**.
+5. Edita ambas valoraciones a **0,00 €** y comprueba el estado sin distribución.
+   Con una cuenta sin inversiones se muestran estados vacíos; en modo avión al
+   abrir Estadísticas aparecen los errores de movimientos e inversiones y cada
+   **Reintentar** recupera su sección.
+
 ## Integración continua
 
 Los PR hacia `main` ejecutan cuatro jobs en paralelo: **Pruebas unitarias**,

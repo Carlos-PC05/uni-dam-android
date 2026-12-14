@@ -27,9 +27,14 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val FORMATO_MES = DateTimeFormatter.ofPattern("LLLL yyyy", Locale.forLanguageTag("es-ES"))
+private val ESPANOL = Locale.forLanguageTag("es-ES")
+private val FORMATO_MES = DateTimeFormatter.ofPattern("LLLL yyyy", ESPANOL)
+private val FORMATO_MES_CORTO = DateTimeFormatter.ofPattern("LLL", ESPANOL)
 
 internal fun YearMonth.etiqueta() = format(FORMATO_MES).replaceFirstChar { it.titlecase() }
+
+internal fun YearMonth.etiquetaCorta() =
+    format(FORMATO_MES_CORTO).lowercase(ESPANOL).trimEnd('.')
 
 @Composable
 fun SelectorMes(mes: YearMonth, onMes: (YearMonth) -> Unit) {

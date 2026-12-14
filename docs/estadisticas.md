@@ -68,10 +68,11 @@ La lógica está en
 
 ## Interfaz, estados y accesibilidad
 
-- **Cargando** mientras se consultan los movimientos; **Error** con mensaje y
-  botón **Reintentar** si falla la lectura remota; **Cargada** con los datos.
-- El selector de mes solo recalcula la primera sección: no vuelve a consultar
-  el servidor.
+- Movimientos e inversiones se consultan por separado. Cada sección muestra su
+  propio estado **Cargando**, **Error** con **Reintentar** o sus datos; si falla
+  una consulta, la otra sigue visible.
+- El selector de mes solo recalcula la sección de movimientos: no vuelve a
+  consultar el servidor.
 - Al volver a entrar en la pantalla se recargan los movimientos, de modo que
   los cambios hechos en Movimientos se reflejan sin reiniciar la aplicación.
 - En teléfono se usa una columna; a partir de 720 dp (ajustados por el tamaño
@@ -103,8 +104,8 @@ comprueba:
 - un mes elegido fuera de la serie.
 
 `app/src/test/java/com/example/aplicacion/ui/estadisticas/EstadisticasViewModelTest.kt`
-comprueba carga, error y reintento, cambio de mes sin nueva consulta y cambio de
-usuario.
+comprueba la carga conjunta, los errores independientes y el reintento de cada
+sección, el cambio de mes sin nueva consulta y el cambio de usuario.
 
 ```powershell
 .\gradlew.bat :app:testDebugUnitTest
@@ -130,7 +131,8 @@ Usa una cuenta de prueba nueva y las reglas de este repositorio.
    **300,00 €** de gastos.
 6. Con una cuenta sin movimientos, comprueba que **Gastos por categoría**
    muestra su estado vacío y que **Ingresos y gastos** mantiene el aviso pero
-   muestra las doce filas a cero. En modo avión al abrir la pantalla, aparece el
-   error y **Reintentar** recupera los datos sin cerrar la sesión.
+   muestra las doce filas a cero. En modo avión al abrir la pantalla aparecen
+   los errores de movimientos e inversiones; **Reintentar movimientos** y
+   **Reintentar inversiones** recuperan cada sección sin cerrar la sesión.
 7. Prueba en el emulador de teléfono y en una ventana o tableta ancha: la
    pantalla pasa de una a dos columnas y no se cortan importes ni acciones.
