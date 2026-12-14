@@ -9,18 +9,29 @@ import com.example.aplicacion.domain.recordatorio.HoraRecordatorio
  */
 interface RecordatorioRepository {
 
-    fun cargar(uid: String): ConfiguracionRecordatorio
+    /**
+     * Lee la configuración y recupera la programación si estaba activa pero
+     * faltaba su trabajo en WorkManager.
+     */
+    suspend fun cargar(uid: String): ConfiguracionRecordatorio
 
-    /** Guarda la hora; si el recordatorio está activo, lo reprograma sin duplicarlo. */
-    fun guardarHora(uid: String, hora: HoraRecordatorio)
+    /**
+     * Guarda la hora; si el recordatorio está activo, confirma la
+     * reprogramación antes de guardarla. Devuelve `false` si WorkManager falla.
+     */
+    suspend fun guardarHora(uid: String, hora: HoraRecordatorio): Boolean
 
-    fun activar(uid: String, hora: HoraRecordatorio)
+    /**
+     * Programa y confirma el alta en WorkManager antes de marcar la preferencia
+     * como activa. Devuelve `false` si la programación falla.
+     */
+    suspend fun activar(uid: String, hora: HoraRecordatorio): Boolean
 
-    fun desactivar(uid: String)
+    suspend fun desactivar(uid: String)
 
     /** Cancela el trabajo y descarta cualquier aviso pendiente de esa cuenta. */
-    fun cancelarAlCerrarSesion(uid: String)
+    suspend fun cancelarAlCerrarSesion(uid: String)
 
     /** Respaldo al cerrar sesión sin uid conocido: limpia todos los avisos locales. */
-    fun cancelarTodos()
+    suspend fun cancelarTodos()
 }

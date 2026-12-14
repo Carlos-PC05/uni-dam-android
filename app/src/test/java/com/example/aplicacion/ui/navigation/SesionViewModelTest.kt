@@ -63,6 +63,7 @@ class SesionViewModelTest {
         advanceUntilIdle()
 
         viewModel.salir()
+        advanceUntilIdle()
 
         assertTrue(repositorio.sesionCerrada)
         assertEquals(EstadoSesion.SinSesion, viewModel.estado.value)
@@ -78,6 +79,7 @@ class SesionViewModelTest {
         assertEquals(EstadoSesion.Conectado(ana), viewModel.estado.value)
 
         viewModel.salir()
+        advanceUntilIdle()
 
         assertTrue(repositorio.sesionCerrada)
         assertEquals(EstadoSesion.SinSesion, viewModel.estado.value)
@@ -105,6 +107,7 @@ class SesionViewModelTest {
         advanceUntilIdle()
 
         viewModel.salir()
+        advanceUntilIdle()
 
         assertEquals(listOf("uid-1"), recordatorio.cancelaciones)
         assertEquals(0, recordatorio.cancelacionesTotales)

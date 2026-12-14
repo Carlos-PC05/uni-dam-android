@@ -1,22 +1,16 @@
 package com.example.aplicacion.data.repository
 
 import android.content.Context
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.workDataOf
+import com.example.aplicacion.data.local.RecordatorioCoordinacion
 import com.example.aplicacion.data.local.RecordatorioNotificacion
 import com.example.aplicacion.data.local.RecordatorioPreferencias
-import com.example.aplicacion.data.local.RecordatorioWorker
+import com.example.aplicacion.data.local.RecordatorioProgramacion
 import com.example.aplicacion.domain.recordatorio.ConfiguracionRecordatorio
 import com.example.aplicacion.domain.recordatorio.HoraRecordatorio
-import com.example.aplicacion.domain.recordatorio.proximoRecordatorio
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.time.Duration
-import java.time.ZonedDateTime
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Recordatorio aproximado con WorkManager: sobrevive a reinicios sin pedir
@@ -28,62 +22,68 @@ class AndroidRecordatorioRepository @Inject constructor(
 ) : RecordatorioRepository {
 
     private val preferencias = RecordatorioPreferencias(context)
-    private val workManager: WorkManager
-        get() = WorkManager.getInstance(context)
 
-    override fun cargar(uid: String): ConfiguracionRecordatorio = preferencias.cargar(uid)
+    override suspend fun cargar(uid: String): ConfiguracionRecordatorio =
+        RecordatorioCoordinacion.mutex.withLock {
+            val configuracion = preferencias.cargar(uid)
+            if (configuracion.activo) {
+                if (!RecordatorioProgramacion.estaProgramado(context, uid)) {
+                    // Recupera una programación perdida tras un fallo o un cierre
+                    // forzado del proceso: sin trabajo no habría ningún aviso.
+                    if (!RecordatorioProgramacion.programar(context, uid, configuracion.hora)) {
+                        preferencias.guardar(uid, configuracion.copy(activo = false))
+                        return@withLock configuracion.copy(activo = false)
+                    }
+                }
+            } else {
+                // Limpia un trabajo huérfano si la preferencia quedó desactivada.
+                RecordatorioProgramacion.cancelar(context, uid)
+            }
+            configuracion
+        }
 
-    override fun guardarHora(uid: String, hora: HoraRecordatorio) {
-        val actual = preferencias.cargar(uid)
-        preferencias.guardar(uid, actual.copy(hora = hora))
-        // Solo se reprograma si estaba activo; cambiar la hora no lo activa.
-        if (actual.activo) programar(uid, hora)
+    override suspend fun guardarHora(uid: String, hora: HoraRecordatorio): Boolean =
+        RecordatorioCoordinacion.mutex.withLock {
+            val actual = preferencias.cargar(uid)
+            if (actual.activo && !RecordatorioProgramacion.programar(context, uid, hora)) {
+                return@withLock false
+            }
+            preferencias.guardar(uid, actual.copy(hora = hora))
+            true
+        }
+
+    override suspend fun activar(uid: String, hora: HoraRecordatorio): Boolean =
+        RecordatorioCoordinacion.mutex.withLock {
+            // Primero se confirma el alta en WorkManager; solo después se marca
+            // como activo. Así Ajustes nunca muestra un aviso sin trabajo.
+            if (!RecordatorioProgramacion.programar(context, uid, hora)) {
+                return@withLock false
+            }
+            preferencias.guardar(uid, ConfiguracionRecordatorio(activo = true, hora = hora))
+            true
+        }
+
+    override suspend fun desactivar(uid: String) {
+        RecordatorioCoordinacion.mutex.withLock {
+            preferencias.guardar(uid, preferencias.cargar(uid).copy(activo = false))
+            RecordatorioProgramacion.cancelar(context, uid)
+            RecordatorioNotificacion.cancelar(context)
+        }
     }
 
-    override fun activar(uid: String, hora: HoraRecordatorio) {
-        preferencias.guardar(uid, ConfiguracionRecordatorio(activo = true, hora = hora))
-        programar(uid, hora)
+    override suspend fun cancelarAlCerrarSesion(uid: String) {
+        RecordatorioCoordinacion.mutex.withLock {
+            preferencias.guardar(uid, preferencias.cargar(uid).copy(activo = false))
+            RecordatorioProgramacion.cancelarTodos(context)
+            RecordatorioNotificacion.cancelar(context)
+        }
     }
 
-    override fun desactivar(uid: String) {
-        val actual = preferencias.cargar(uid)
-        preferencias.guardar(uid, actual.copy(activo = false))
-        workManager.cancelUniqueWork(nombreTrabajo(uid))
-        RecordatorioNotificacion.cancelar(context)
+    override suspend fun cancelarTodos() {
+        RecordatorioCoordinacion.mutex.withLock {
+            preferencias.desactivarTodas()
+            RecordatorioProgramacion.cancelarTodos(context)
+            RecordatorioNotificacion.cancelar(context)
+        }
     }
-
-    override fun cancelarAlCerrarSesion(uid: String) {
-        val actual = preferencias.cargar(uid)
-        preferencias.guardar(uid, actual.copy(activo = false))
-        cancelarTodosLosTrabajos()
-    }
-
-    override fun cancelarTodos() {
-        preferencias.desactivarTodas()
-        cancelarTodosLosTrabajos()
-    }
-
-    private fun cancelarTodosLosTrabajos() {
-        workManager.cancelAllWorkByTag(RecordatorioWorker.ETIQUETA)
-        RecordatorioNotificacion.cancelar(context)
-    }
-
-    private fun programar(uid: String, hora: HoraRecordatorio) {
-        val ahora = ZonedDateTime.now()
-        val proximo = proximoRecordatorio(hora, ahora)
-        val retraso = Duration.between(ahora, proximo).toMillis().coerceAtLeast(0L)
-        val solicitud = PeriodicWorkRequestBuilder<RecordatorioWorker>(1, TimeUnit.DAYS)
-            .setInitialDelay(retraso, TimeUnit.MILLISECONDS)
-            .setInputData(workDataOf(RecordatorioWorker.CLAVE_UID to uid))
-            .addTag(RecordatorioWorker.ETIQUETA)
-            .build()
-        // Un único trabajo por usuario: cambiar la hora o reactivar sustituye al anterior.
-        workManager.enqueueUniquePeriodicWork(
-            nombreTrabajo(uid),
-            ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE,
-            solicitud
-        )
-    }
-
-    private fun nombreTrabajo(uid: String) = "recordatorio-diario-$uid"
 }

@@ -178,10 +178,11 @@ fun AjustesScreen(
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                if (estado.activo) {
-                                    "Activo · cada día a las ${estado.hora.formatear()}"
-                                } else {
-                                    "Desactivado"
+                                when {
+                                    estado.cargando -> "Cargando…"
+                                    estado.activo ->
+                                        "Activo · cada día a las ${estado.hora.formatear()}"
+                                    else -> "Desactivado"
                                 },
                                 style = MaterialTheme.typography.bodyMedium
                             )
@@ -189,6 +190,7 @@ fun AjustesScreen(
                         Switch(
                             checked = estado.activo,
                             onCheckedChange = ::cambiarRecordatorio,
+                            enabled = !estado.cargando,
                             modifier = Modifier.semantics {
                                 contentDescription = if (estado.activo) {
                                     "Desactivar recordatorio diario"
@@ -201,9 +203,18 @@ fun AjustesScreen(
 
                     OutlinedButton(
                         onClick = { mostrandoHora = true },
+                        enabled = !estado.cargando,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Hora del recordatorio: ${estado.hora.formatear()}")
+                    }
+
+                    estado.error?.let { mensaje ->
+                        Text(
+                            mensaje,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
                     }
 
                     Text(

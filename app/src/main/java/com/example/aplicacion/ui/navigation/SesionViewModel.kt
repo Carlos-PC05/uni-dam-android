@@ -56,13 +56,17 @@ class SesionViewModel @Inject constructor(
     // CERRAR SESIÓN (Ajustes o error al arrancar)
     fun salir() {
         val uid = (_estado.value as? EstadoSesion.Conectado)?.usuario?.uid
-        repositorio.cerrarSesion()
-        if (uid != null) {
-            recordatorio.cancelarAlCerrarSesion(uid)
-        } else {
-            // Sin uid no se puede distinguir la cuenta: se limpian todos los avisos locales.
-            recordatorio.cancelarTodos()
+        // La limpieza del recordatorio comparte bloqueo con la publicación del
+        // aviso; se espera antes de volver al login para no dejarlo a medias.
+        viewModelScope.launch {
+            repositorio.cerrarSesion()
+            if (uid != null) {
+                recordatorio.cancelarAlCerrarSesion(uid)
+            } else {
+                // Sin uid no se puede distinguir la cuenta: se limpian todos los avisos locales.
+                recordatorio.cancelarTodos()
+            }
+            _estado.value = EstadoSesion.SinSesion
         }
-        _estado.value = EstadoSesion.SinSesion
     }
 }

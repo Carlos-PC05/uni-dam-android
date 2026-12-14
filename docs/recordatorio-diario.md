@@ -10,7 +10,8 @@ externa.
 
 ## Mecanismo elegido
 
-Se usa **WorkManager 2.12.0** con un trabajo periódico único por usuario:
+Se usa **WorkManager 2.12.0** con una cadena de trabajos de **una sola
+ejecución** por usuario:
 
 - Android puede retrasar la ejecución si el dispositivo está en reposo, sin
   batería o con ahorro de energía. Por eso la interfaz habla de **hora
@@ -21,9 +22,10 @@ Se usa **WorkManager 2.12.0** con un trabajo periódico único por usuario:
   aporta nada al MVP, que solo necesita un aviso aproximado.
 - No se usa `AlarmManager` inexacto repetido: habría que añadir un receptor de
   arranque y cancelar y volver a programar manualmente tras cada reinicio.
-- El intervalo periódico es de **24 horas**. WorkManager garantiza que no se
-  ejecute más de una vez por intervalo; el primer aviso se programa con un
-  retraso inicial hasta la próxima hora elegida.
+- Cada trabajo se programa con un retraso inicial hasta la **próxima hora
+  elegida**. Al terminar, el propio trabajador calcula y encadena la siguiente
+  ocurrencia. Así un retraso del sistema no desplaza los avisos posteriores: la
+  hora elegida se conserva aunque una ejecución llegue tarde.
 - WorkManager declara sus propios permisos de manifiesto (por ejemplo,
   `WAKE_LOCK` y `RECEIVE_BOOT_COMPLETED`). No se solicitan al usuario y no
   incluyen alarmas exactas.
@@ -57,13 +59,32 @@ centraliza la lectura, el guardado, la programación y la cancelación.
 ## Programación sin duplicados
 
 Cada usuario tiene un nombre de trabajo único:
-`recordatorio-diario-<uid>`. Al activar el recordatorio, cambiar la hora o
-volver a activarlo se usa `ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE`, de
-modo que WorkManager sustituye el trabajo anterior en lugar de acumular copias.
+`recordatorio-diario-<uid>`. La programación vive en
+`app/src/main/java/com/example/aplicacion/data/local/RecordatorioProgramacion.kt`:
+
+- Al activar el recordatorio o cambiar la hora se encola la primera ejecución
+  con `ExistingWorkPolicy.REPLACE`, de modo que WorkManager sustituye el trabajo
+  anterior en lugar de acumular copias.
+- Desde el propio trabajador se encadena la siguiente ocurrencia con
+  `ExistingWorkPolicy.APPEND_OR_REPLACE`: el trabajo actual sigue ocupando el
+  nombre único y un `REPLACE` lo cancelaría a sí mismo.
+- `activar` no marca la preferencia como activa hasta que WorkManager confirma
+  el alta. `guardarHora` tampoco persiste la nueva hora si falla la
+  reprogramación. Si la confirmación falla, Ajustes mantiene el estado anterior
+  y muestra un mensaje de error.
+- `cargar` recupera la programación si la preferencia está activa pero no hay
+  ningún trabajo en cola (por ejemplo, tras un fallo o un cierre forzado del
+  proceso). Si la preferencia está desactivada, cancela cualquier trabajo
+  huérfano.
 
 Guardar una hora con el recordatorio desactivado solo actualiza la preferencia:
 no lo activa ni programa nada. Desactivar cancela el trabajo único y descarta la
 notificación visible.
+
+La comprobación, la programación, la publicación y la limpieza comparten un
+`Mutex` en `RecordatorioCoordinacion.kt`. Una desactivación o un cierre de sesión
+no puede colarse entre la comprobación de la preferencia y la publicación del
+aviso; el trabajador tampoco puede reactivar un trabajo ya cancelado.
 
 ## Notificación y permiso
 
@@ -89,17 +110,20 @@ interruptor de Ajustes:
 ## Cierre de sesión y cambio de cuenta
 
 `SesionViewModel.salir` pide al repositorio que cancele el recordatorio de la
-cuenta conectada antes de volver al login:
+cuenta conectada antes de volver al login. La limpieza es suspendida y se espera
+antes de pasar a `SinSesion`:
 
 1. Marca la preferencia de ese `uid` como desactivada.
 2. Cancela todos los trabajos de recordatorio etiquetados en este dispositivo.
 3. Descarta la notificación visible.
 
-Además, `RecordatorioWorker` comprueba que el `uid` del trabajo coincide con el
-usuario actual de Firebase Authentication. Si la sesión se cerró o cambió
-mientras el aviso estaba en cola, no publica nada. La cuenta nueva empieza con su
-propia configuración, desactivada por defecto. Si la app no puede identificar la
-cuenta al comprobar la sesión, el cierre de sesión de respaldo cancela todos los
+`RecordatorioWorker` comprueba que el `uid` del trabajo coincide con el usuario
+actual de Firebase Authentication y que la preferencia sigue activa. La
+comprobación, la reprogramación y la publicación ocurren bajo el mismo bloqueo
+que usa la limpieza, así que un aviso en pausa no puede reanudarse y publicar
+después de desactivar o cerrar sesión. La cuenta nueva empieza con su propia
+configuración, desactivada por defecto. Si la app no puede identificar la cuenta
+al comprobar la sesión, el cierre de sesión de respaldo cancela todos los
 trabajos etiquetados y desactiva las preferencias locales conocidas.
 
 ## Interfaz y accesibilidad
@@ -107,10 +131,17 @@ trabajos etiquetados y desactiva las preferencias locales conocidas.
 Ajustes muestra una tarjeta de **Recordatorio diario** con:
 
 - interruptor de activación con descripción accesible;
-- estado textual («Activo · cada día a las 20:00» o «Desactivado»);
+- estado textual («Cargando…», «Activo · cada día a las 20:00» o
+  «Desactivado»);
 - botón para elegir la hora con un selector Material 3 en formato de 24 horas;
+- mensaje de error si WorkManager no confirma la programación o la
+  reprogramación;
 - explicación de que la hora es aproximada y de que la configuración es local y
   se cancela al cerrar sesión.
+
+Mientras se lee la configuración y se recupera la programación, el interruptor y
+el selector de hora permanecen deshabilitados. El interruptor solo pasa a activo
+cuando WorkManager ha confirmado el alta del trabajo.
 
 La información no depende solo del color y la hora se muestra siempre como
 texto. No se añaden permisos ajenos al MVP.
@@ -128,11 +159,13 @@ comprueba:
 
 `app/src/test/java/com/example/aplicacion/ui/ajustes/AjustesViewModelTest.kt`
 comprueba el estado inicial, la activación con la hora elegida, el cambio de hora
-sin desactivar, la desactivación conservando la hora y la separación entre
-usuarios.
+sin desactivar, la desactivación conservando la hora, la separación entre
+usuarios y que un fallo de WorkManager al activar o reprogramar mantiene el
+estado anterior, conserva la hora previa y muestra el error.
 
 `app/src/test/java/com/example/aplicacion/ui/navigation/SesionViewModelTest.kt`
-comprueba que cerrar sesión cancela el recordatorio de la cuenta actual.
+comprueba que cerrar sesión espera a la limpieza y cancela el recordatorio de la
+cuenta actual.
 
 ```powershell
 .\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:compileDebugAndroidTestKotlin
@@ -147,7 +180,8 @@ el emulador despierto y sin ahorro de energía extremo.
 1. Entra en **Ajustes**. Comprueba que **Recordatorio diario** aparece
    **Desactivado** y que la hora inicial es **20:00**.
 2. Activa el interruptor. Acepta el permiso de notificaciones. El estado pasa a
-   **Activo · cada día a la hora elegida**.
+   **Activo · cada día a la hora elegida** solo cuando WorkManager confirma el
+   alta del trabajo.
 3. Pulsa **Hora del recordatorio**, elige una hora unos minutos posterior y
    guarda. Comprueba que el estado muestra la nueva hora.
 4. Pasa la aplicación a segundo plano o bloquea el emulador. Cuando llegue la
@@ -159,15 +193,19 @@ el emulador despierto y sin ahorro de energía extremo.
 6. Reinicia el emulador sin borrar datos y espera a la hora programada (o elige
    una hora unos minutos posterior al reinicio). El trabajo sigue programado y
    entrega el aviso tras el arranque.
-7. Desactiva el interruptor. Comprueba que no llega ningún aviso a esa hora y que
+7. Fuerza la detención de la aplicación desde los ajustes del sistema y vuelve a
+   abrirla. Entra en Ajustes: la preferencia sigue activa y, si el sistema había
+   retirado el trabajo, `cargar` lo recupera. Espera a la hora para comprobar
+   que vuelve a entregarse.
+8. Desactiva el interruptor. Comprueba que no llega ningún aviso a esa hora y que
    la hora elegida se conserva.
-8. Vuelve a activarlo y, cuando esté activo, desactiva las notificaciones de la
+9. Vuelve a activarlo y, cuando esté activo, desactiva las notificaciones de la
    aplicación desde los ajustes del sistema. Al volver a Ajustes aparece el aviso
    de que el recordatorio no puede mostrarse y el botón para abrir los ajustes.
-9. Con una instalación limpia o revocando el permiso, intenta activarlo y
-   rechaza el permiso: el interruptor sigue apagado, aparece la explicación y la
-   aplicación continúa funcionando con normalidad.
-10. Con el recordatorio activo, pulsa **Cerrar sesión** y confirma. Entra con una
+10. Con una instalación limpia o revocando el permiso, intenta activarlo y
+    rechaza el permiso: el interruptor sigue apagado, aparece la explicación y la
+    aplicación continúa funcionando con normalidad.
+11. Con el recordatorio activo, pulsa **Cerrar sesión** y confirma. Entra con una
     segunda cuenta: su recordatorio aparece desactivado y no se recibe ningún
     aviso pendiente de la cuenta anterior. La preferencia de la primera cuenta
     queda desactivada en este dispositivo.
@@ -176,8 +214,9 @@ el emulador despierto y sin ahorro de energía extremo.
 
 - WorkManager no garantiza la hora exacta: Doze, el ahorro de batería o la carga
   del sistema pueden retrasar el aviso.
-- La hora se calcula con la zona horaria del dispositivo al programar. Un cambio
-  manual de zona horaria o el horario de verano puede desplazar el aviso.
+- La hora se calcula con la zona horaria del dispositivo en cada ejecución. Un
+  cambio manual de zona horaria o el horario de verano puede desplazar los avisos
+  siguientes, pero no modifica la hora elegida.
 - La preferencia es local. Si se borran los datos de la aplicación o se instala
   en otro dispositivo, el recordatorio vuelve a estar desactivado.
 - No hay sincronización entre dispositivos ni historial de avisos.
