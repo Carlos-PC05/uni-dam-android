@@ -326,6 +326,49 @@ ceros, cambio de año, importes grandes y los estados de la pantalla.
    abrir Estadísticas aparecen los errores de movimientos e inversiones y cada
    **Reintentar** recupera su sección.
 
+## Recordatorio diario
+
+- **Ajustes** permite activar o desactivar un recordatorio diario, elegir la hora
+  y consultar su estado. La configuración inicial es **desactivada** y **20:00**.
+- Se guarda solo en el dispositivo y separada por `uid`: otra cuenta no hereda la
+  preferencia de la anterior. No crea escrituras en Firestore.
+- Usa **WorkManager** con una cadena de trabajos de una sola ejecución por
+  usuario: cada aviso calcula y encadena la siguiente ocurrencia desde la hora
+  elegida, así un retraso del sistema no desplaza los avisos posteriores. Cambiar
+  la hora o reactivar sustituye la programación anterior, sin duplicados, y el
+  trabajo sobrevive al cierre de la app y al reinicio del dispositivo.
+- La preferencia solo pasa a activa cuando WorkManager confirma el alta; si falla
+  la programación, Ajustes mantiene el estado anterior y muestra un error. Al
+  cargar la tarjeta se recupera la programación si estaba activa pero había
+  perdido su trabajo.
+- En Android 13+ solicita `POST_NOTIFICATIONS` al activarlo. Si se rechaza, la
+  aplicación sigue funcionando, el interruptor queda apagado y se explica cómo
+  concederlo. La hora es aproximada: el sistema puede retrasar el aviso.
+- Al cerrar sesión se espera a marcar el recordatorio como desactivado, cancelar
+  el trabajo y descartar la notificación. La comprobación y la publicación del
+  aviso comparten un bloqueo con esa limpieza, y el trabajador comprueba además
+  que el `uid` coincide con la sesión actual, así que no avisa de una cuenta
+  anterior.
+- La decisión, el cálculo, las pruebas y la comprobación manual están
+  documentados en [docs/recordatorio-diario.md](docs/recordatorio-diario.md).
+
+### Demostración del recordatorio
+
+1. En **Ajustes**, comprueba que el recordatorio está **Desactivado** a las
+   **20:00**. Actívalo, acepta el permiso y elige una hora unos minutos posterior.
+2. Pasa la app a segundo plano o bloquea el emulador: llega la notificación
+   **Recordatorio diario**, que invita a registrar los movimientos. Pulsarla abre
+   la aplicación. WorkManager puede retrasarla unos minutos.
+3. Cambia la hora con el recordatorio activo y comprueba que no se duplica el
+   aviso anterior. Desactívalo y comprueba que ya no llega.
+4. Rechaza el permiso de notificaciones en una instalación limpia: el interruptor
+   queda apagado, aparece la explicación y la app sigue siendo utilizable.
+5. Reinicia el emulador con el recordatorio activo: el trabajo sigue programado.
+6. Fuerza la detención de la app y vuelve a abrir Ajustes: la configuración sigue
+   activa y la programación se recupera si el sistema había retirado el trabajo.
+7. Cierra sesión y entra con otra cuenta: su recordatorio está desactivado y no
+   llega ningún aviso pendiente de la cuenta anterior.
+
 ## Integración continua
 
 Los PR hacia `main` ejecutan cuatro jobs en paralelo: **Pruebas unitarias**,

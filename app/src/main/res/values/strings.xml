@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">aplicacion</string>
+    <string name="recordatorio_canal_nombre">Recordatorio diario</string>
+    <string name="recordatorio_canal_descripcion">Aviso para registrar los movimientos del día</string>
+    <string name="recordatorio_titulo">Recordatorio diario</string>
+    <string name="recordatorio_texto">Es hora de registrar tus movimientos de hoy.</string>
 </resources>
