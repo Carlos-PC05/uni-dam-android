@@ -8,6 +8,7 @@ import com.example.aplicacion.data.repository.RecordatorioRepository
 import com.example.aplicacion.domain.acceso.Usuario
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,6 +29,7 @@ class SesionViewModel @Inject constructor(
 
     private val _estado = MutableStateFlow<EstadoSesion>(EstadoSesion.Comprobando)
     val estado: StateFlow<EstadoSesion> = _estado.asStateFlow()
+    private var cierreSesion: Job? = null
 
     init {
         comprobar()
@@ -55,17 +57,10 @@ class SesionViewModel @Inject constructor(
 
     // CERRAR SESIÓN (Ajustes o error al arrancar)
     fun salir() {
+        if (cierreSesion?.isActive == true) return
         val uid = (_estado.value as? EstadoSesion.Conectado)?.usuario?.uid
-        // La limpieza del recordatorio comparte bloqueo con la publicación del
-        // aviso; se espera antes de volver al login para no dejarlo a medias.
-        viewModelScope.launch {
-            repositorio.cerrarSesion()
-            if (uid != null) {
-                recordatorio.cancelarAlCerrarSesion(uid)
-            } else {
-                // Sin uid no se puede distinguir la cuenta: se limpian todos los avisos locales.
-                recordatorio.cancelarTodos()
-            }
+        cierreSesion = viewModelScope.launch {
+            recordatorio.cerrarSesion(uid, repositorio::cerrarSesion)
             _estado.value = EstadoSesion.SinSesion
         }
     }

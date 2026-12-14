@@ -38,15 +38,17 @@ class FakeRecordatorioRepository : RecordatorioRepository {
         configuraciones[uid] = cargar(uid).copy(activo = false)
     }
 
-    override suspend fun cancelarAlCerrarSesion(uid: String) {
-        cancelaciones += uid
-        configuraciones[uid] = cargar(uid).copy(activo = false)
-    }
+    var antesDeCerrarSesion: suspend () -> Unit = {}
 
-    override suspend fun cancelarTodos() {
-        cancelacionesTotales++
-        for (uid in configuraciones.keys.toList()) {
-            configuraciones[uid] = configuraciones.getValue(uid).copy(activo = false)
+    override suspend fun cerrarSesion(uid: String?, cerrarAutenticacion: () -> Unit) {
+        antesDeCerrarSesion()
+        if (uid == null) {
+            cancelacionesTotales++
+            configuraciones.replaceAll { _, configuracion -> configuracion.copy(activo = false) }
+        } else {
+            cancelaciones += uid
+            configuraciones[uid] = cargar(uid).copy(activo = false)
         }
+        cerrarAutenticacion()
     }
 }

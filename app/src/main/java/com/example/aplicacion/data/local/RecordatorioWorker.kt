@@ -24,18 +24,19 @@ class RecordatorioWorker(
         val configuracion = RecordatorioPreferencias(applicationContext).cargar(uid)
         if (!configuracion.activo) return@withLock Result.success()
 
-        // Reencadena desde la hora elegida antes de publicar. Si Android retrasa
-        // este aviso, el siguiente vuelve a caer a la hora configurada.
-        if (!RecordatorioProgramacion.programarSiguiente(
-                applicationContext,
-                uid,
-                configuracion.hora
-            )
-        ) {
+        val hora = configuracion.hora
+        val siguienteProgramado = RecordatorioProgramacion.estaProgramado(applicationContext, uid, hora, excluir = id)
+        if (!siguienteProgramado && !RecordatorioProgramacion.programarSiguiente(applicationContext, uid, hora)) {
             return@withLock Result.retry()
         }
 
-        RecordatorioNotificacion.mostrar(applicationContext)
+        // Si un cambio de hora quedó a medias, se recupera la programación
+        // guardada y se omite el aviso que correspondía a la otra hora.
+        if (RecordatorioProgramacion.coincideHora(tags, hora) &&
+            FirebaseAuth.getInstance().currentUser?.uid == uid
+        ) {
+            RecordatorioNotificacion.mostrar(applicationContext)
+        }
         Result.success()
     }
 

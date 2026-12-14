@@ -1,5 +1,6 @@
 package com.example.aplicacion.domain.recordatorio
 
+import java.time.LocalTime
 import java.time.ZonedDateTime
 
 /** Hora local a la que se intenta recordar el registro de movimientos. */
@@ -27,8 +28,8 @@ data class ConfiguracionRecordatorio(
  * Si la hora elegida ya pasó o es exactamente la actual, se programa para mañana.
  */
 fun proximoRecordatorio(hora: HoraRecordatorio, ahora: ZonedDateTime): ZonedDateTime {
-    val hoy = ahora.toLocalDate()
-        .atTime(hora.hora, hora.minuto)
-        .atZone(ahora.zone)
-    return if (hoy.isAfter(ahora)) hoy else hoy.plusDays(1)
+    val fecha = ahora.toLocalDate()
+    val horaLocal = LocalTime.of(hora.hora, hora.minuto)
+    val hoy = fecha.atTime(horaLocal).atZone(ahora.zone)
+    return if (hoy.isAfter(ahora)) hoy else fecha.plusDays(1).atTime(horaLocal).atZone(ahora.zone)
 }

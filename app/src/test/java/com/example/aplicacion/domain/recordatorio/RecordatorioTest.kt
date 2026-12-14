@@ -58,6 +58,16 @@ class RecordatorioTest {
     }
 
     @Test
+    fun alPasarElSaltoDePrimaveraMananaRecuperaLaHoraElegida() {
+        val proximo = proximoRecordatorio(
+            HoraRecordatorio(2, 30),
+            momento(2026, 3, 29, 4, 0)
+        )
+
+        assertEquals(momento(2026, 3, 30, 2, 30), proximo)
+    }
+
+    @Test
     fun laHoraSeFormateaSiempreConDosDigitos() {
         assertEquals("08:05", HoraRecordatorio(8, 5).formatear())
         assertEquals("20:00", HoraRecordatorio(20, 0).formatear())

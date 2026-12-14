@@ -3,7 +3,6 @@ package com.example.aplicacion.data.local
 import android.content.Context
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.await
 import androidx.work.workDataOf
@@ -11,7 +10,9 @@ import com.example.aplicacion.domain.recordatorio.HoraRecordatorio
 import com.example.aplicacion.domain.recordatorio.proximoRecordatorio
 import java.time.Duration
 import java.time.ZonedDateTime
+import java.util.UUID
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -50,8 +51,13 @@ object RecordatorioProgramacion {
         WorkManager.getInstance(context).cancelAllWorkByTag(RecordatorioWorker.ETIQUETA)
     }
 
-    /** Hay un aviso en cola o ejecutándose para este usuario. */
-    suspend fun estaProgramado(context: Context, uid: String): Boolean = runCatching {
+    /** Hay un aviso pendiente con la hora guardada. */
+    suspend fun estaProgramado(
+        context: Context,
+        uid: String,
+        hora: HoraRecordatorio,
+        excluir: UUID? = null
+    ): Boolean = runCatching {
         // getWorkInfosForUniqueWork devuelve un ListenableFuture sin extensión
         // suspendida en WorkManager 2.12; la consulta se espera fuera del hilo UI.
         val trabajos = withContext(Dispatchers.IO) {
@@ -60,11 +66,12 @@ object RecordatorioProgramacion {
                 .get()
         }
         trabajos.any { trabajo ->
-            trabajo.state == WorkInfo.State.ENQUEUED ||
-                trabajo.state == WorkInfo.State.RUNNING ||
-                trabajo.state == WorkInfo.State.BLOCKED
+            trabajo.id != excluir && !trabajo.state.isFinished && coincideHora(trabajo.tags, hora)
         }
-    }.getOrDefault(false)
+    }.onFailure { if (it is CancellationException) throw it }.getOrDefault(false)
+
+    fun coincideHora(etiquetas: Set<String>, hora: HoraRecordatorio): Boolean =
+        etiquetaHora(hora) in etiquetas
 
     private suspend fun encolar(
         context: Context,
@@ -79,11 +86,13 @@ object RecordatorioProgramacion {
             .setInitialDelay(retraso, TimeUnit.MILLISECONDS)
             .setInputData(workDataOf(RecordatorioWorker.CLAVE_UID to uid))
             .addTag(RecordatorioWorker.ETIQUETA)
+            .addTag(etiquetaHora(hora))
             .build()
         WorkManager.getInstance(context)
             .enqueueUniqueWork(nombreTrabajo(uid), politica, solicitud)
             .await()
-    }.isSuccess
+    }.onFailure { if (it is CancellationException) throw it }.isSuccess
 
+    private fun etiquetaHora(hora: HoraRecordatorio) = "hora-${hora.hora}-${hora.minuto}"
     private fun nombreTrabajo(uid: String) = "recordatorio-diario-$uid"
 }

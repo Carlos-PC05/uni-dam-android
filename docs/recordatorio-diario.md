@@ -72,19 +72,20 @@ Cada usuario tiene un nombre de trabajo único:
   el alta. `guardarHora` tampoco persiste la nueva hora si falla la
   reprogramación. Si la confirmación falla, Ajustes mantiene el estado anterior
   y muestra un mensaje de error.
-- `cargar` recupera la programación si la preferencia está activa pero no hay
-  ningún trabajo en cola (por ejemplo, tras un fallo o un cierre forzado del
-  proceso). Si la preferencia está desactivada, cancela cualquier trabajo
-  huérfano.
+- Cada trabajo lleva la hora local con la que se programó. Si la preferencia
+  está activa y no hay un trabajo para la hora guardada, `cargar` lo vuelve a
+  programar. Si llega a ejecutarse un trabajo de otra hora, prepara la siguiente
+  ocurrencia de la hora guardada sin publicar ese aviso. Una preferencia
+  desactivada cancela cualquier trabajo huérfano al cargarla.
 
 Guardar una hora con el recordatorio desactivado solo actualiza la preferencia:
 no lo activa ni programa nada. Desactivar cancela el trabajo único y descarta la
 notificación visible.
 
-La comprobación, la programación, la publicación y la limpieza comparten un
-`Mutex` en `RecordatorioCoordinacion.kt`. Una desactivación o un cierre de sesión
-no puede colarse entre la comprobación de la preferencia y la publicación del
-aviso; el trabajador tampoco puede reactivar un trabajo ya cancelado.
+La comprobación, la programación, la publicación, la limpieza y el cierre de
+Firebase comparten un `Mutex` en `RecordatorioCoordinacion.kt`. El cierre de
+sesión retira el aviso antes de desconectar Firebase. Una solicitud que llega
+después vuelve a comprobar la cuenta antes de programar.
 
 ## Notificación y permiso
 
@@ -116,6 +117,7 @@ antes de pasar a `SinSesion`:
 1. Marca la preferencia de ese `uid` como desactivada.
 2. Cancela todos los trabajos de recordatorio etiquetados en este dispositivo.
 3. Descarta la notificación visible.
+4. Cierra la sesión en Firebase antes de liberar el bloqueo.
 
 `RecordatorioWorker` comprueba que el `uid` del trabajo coincide con el usuario
 actual de Firebase Authentication y que la preferencia sigue activa. La

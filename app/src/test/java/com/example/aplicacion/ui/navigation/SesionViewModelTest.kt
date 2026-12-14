@@ -5,6 +5,7 @@ import com.example.aplicacion.domain.acceso.Usuario
 import com.example.aplicacion.ui.ajustes.FakeRecordatorioRepository
 import com.example.aplicacion.ui.auth.FakeAuthRepository
 import com.example.aplicacion.ui.auth.MainDispatcherRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -112,6 +113,27 @@ class SesionViewModelTest {
         assertEquals(listOf("uid-1"), recordatorio.cancelaciones)
         assertEquals(0, recordatorio.cancelacionesTotales)
         assertFalse(recordatorio.cargar("uid-1").activo)
+        assertTrue(repositorio.sesionCerrada)
+        assertEquals(EstadoSesion.SinSesion, viewModel.estado.value)
+    }
+
+    @Test
+    fun firebaseConservaLaSesionMientrasEsperaLaLimpiezaDelRecordatorio() = runTest {
+        repositorio.usuarioConectado = ana
+        val limpieza = CompletableDeferred<Unit>()
+        recordatorio.antesDeCerrarSesion = { limpieza.await() }
+        val viewModel = SesionViewModel(repositorio, recordatorio)
+        advanceUntilIdle()
+
+        viewModel.salir()
+        advanceUntilIdle()
+
+        assertFalse(repositorio.sesionCerrada)
+        assertEquals(EstadoSesion.Conectado(ana), viewModel.estado.value)
+
+        limpieza.complete(Unit)
+        advanceUntilIdle()
+
         assertTrue(repositorio.sesionCerrada)
         assertEquals(EstadoSesion.SinSesion, viewModel.estado.value)
     }
