@@ -45,6 +45,28 @@ class EstadisticasTest {
     }
 
     @Test
+    fun elDesgloseIncluyeTodoElMesPeroLaSerieCortaEnHoy() {
+        val movimientos = listOf(
+            movimiento("hoy", 1_000, hoy, CategoriaMovimiento.COMIDA),
+            movimiento("manana", 2_000, hoy.plusDays(1), CategoriaMovimiento.TRANSPORTE)
+        )
+
+        val mes = YearMonth.from(hoy)
+        val resumen = calcularEstadisticas(movimientos, mes, hoy)
+
+        assertEquals(3_000L.toBigInteger(), resumen.totalGastos)
+        assertEquals(resumirEfectivo(saldo, movimientos, mes).gastos, resumen.totalGastos)
+        assertEquals(
+            listOf(
+                GastoPorCategoria(CategoriaMovimiento.TRANSPORTE, 2_000L.toBigInteger()),
+                GastoPorCategoria(CategoriaMovimiento.COMIDA, 1_000L.toBigInteger())
+            ),
+            resumen.gastosPorCategoria
+        )
+        assertEquals(1_000L.toBigInteger(), resumen.serieMensual.last().gastos)
+    }
+
+    @Test
     fun laSerieCubreDoceMesesNaturalesConCerosYElMesActualEsParcial() {
         val movimientos = listOf(
             movimiento("diciembre", 1_000, LocalDate.of(2026, 12, 6), CategoriaMovimiento.INGRESO),
@@ -79,7 +101,10 @@ class EstadisticasTest {
                 .filterNot { it.mes == YearMonth.of(2026, 1) || it.mes == YearMonth.of(2026, 12) }
                 .all { it.ingresos.signum() == 0 && it.gastos.signum() == 0 }
         )
-        assertEquals(0L.toBigInteger(), resumen.totalGastos)
+        // El desglose del mes elegido incluye todo el mes, como el resumen de Inicio...
+        assertEquals(500L.toBigInteger(), resumen.totalGastos)
+        // ...mientras que la serie descarta el movimiento posterior a hoy.
+        assertEquals(0L.toBigInteger(), resumen.serieMensual.last().gastos)
     }
 
     @Test

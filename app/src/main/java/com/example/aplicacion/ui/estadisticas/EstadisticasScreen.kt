@@ -1,6 +1,7 @@
 package com.example.aplicacion.ui.estadisticas
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
@@ -221,7 +223,9 @@ private fun GraficoGastos(mes: YearMonth, gastos: List<GastoPorCategoria>) {
         ),
         labelProperties = LabelProperties(
             enabled = true,
-            textStyle = MaterialTheme.typography.labelSmall
+            textStyle = MaterialTheme.typography.labelSmall.copy(
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         ),
         indicatorProperties = HorizontalIndicatorProperties(enabled = false),
         labelHelperProperties = LabelHelperProperties(enabled = false),
@@ -281,9 +285,9 @@ private fun SeccionSerieMensual(
         } else {
             GraficoSerieMensual(serie)
             LeyendaSerieMensual()
-            HorizontalDivider()
-            TablaSerieMensual(serie)
         }
+        HorizontalDivider()
+        TablaSerieMensual(serie)
     }
 }
 
@@ -302,31 +306,45 @@ private fun GraficoSerieMensual(serie: List<MesEstadisticas>) {
             )
         }
     }
-    ColumnChart(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(230.dp)
-            .semantics {
-                contentDescription = "Gráfico de ingresos y gastos de los últimos doce meses. " +
-                    "Los importes exactos están en la tabla siguiente."
-            },
-        data = datos,
-        barProperties = BarProperties(
-            thickness = 7.dp,
-            spacing = 2.dp,
-            cornerRadius = Bars.Data.Radius.Rectangle(topLeft = 2.dp, topRight = 2.dp)
-        ),
-        labelProperties = LabelProperties(
-            enabled = true,
-            textStyle = MaterialTheme.typography.labelSmall
-        ),
-        indicatorProperties = HorizontalIndicatorProperties(enabled = false),
-        labelHelperProperties = LabelHelperProperties(enabled = false),
-        gridProperties = GridProperties(enabled = false),
-        dividerProperties = DividerProperties(enabled = false),
-        zeroLineProperties = ZeroLineProperties(enabled = false),
-        popupProperties = PopupProperties(enabled = false)
-    )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Con letra grande o pantallas estrechas, las doce etiquetas necesitan más
+        // sitio: el gráfico se desplaza en horizontal en lugar de amontonarlas.
+        val anchoMinimo = 30.dp * serie.size.toFloat() * LocalDensity.current.fontScale
+        val anchoGrafico = maxOf(maxWidth, anchoMinimo)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+        ) {
+            ColumnChart(
+                modifier = Modifier
+                    .width(anchoGrafico)
+                    .height(230.dp)
+                    .semantics {
+                        contentDescription = "Gráfico de ingresos y gastos de los últimos doce meses. " +
+                            "Los importes exactos están en la tabla siguiente."
+                    },
+                data = datos,
+                barProperties = BarProperties(
+                    thickness = 7.dp,
+                    spacing = 2.dp,
+                    cornerRadius = Bars.Data.Radius.Rectangle(topLeft = 2.dp, topRight = 2.dp)
+                ),
+                labelProperties = LabelProperties(
+                    enabled = true,
+                    textStyle = MaterialTheme.typography.labelSmall.copy(
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                ),
+                indicatorProperties = HorizontalIndicatorProperties(enabled = false),
+                labelHelperProperties = LabelHelperProperties(enabled = false),
+                gridProperties = GridProperties(enabled = false),
+                dividerProperties = DividerProperties(enabled = false),
+                zeroLineProperties = ZeroLineProperties(enabled = false),
+                popupProperties = PopupProperties(enabled = false)
+            )
+        }
+    }
 }
 
 @Composable

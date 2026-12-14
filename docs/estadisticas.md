@@ -35,8 +35,11 @@ La lógica está en
 - Se excluye `CategoriaMovimiento.INGRESO`: los ingresos no son gasto.
 - Solo aparecen categorías con importe mayor que cero, ordenadas de mayor a
   menor gasto.
+- Se suman todos los movimientos no-ingreso del mes elegido, igual que
+  `resumirEfectivo`, aunque alguno esté fechado después de hoy: así ambos totales
+  coinciden aunque haya un desfase de zona horaria entre dispositivos.
 - `totalGastos` coincide con el campo `gastos` de `resumirEfectivo` para ese
-  mismo mes, porque ambos suman los movimientos no-ingreso del mes.
+  mismo mes.
 - Si no hay gastos, la pantalla muestra un estado vacío legible en lugar de un
   gráfico con todas las barras a cero.
 
@@ -47,8 +50,9 @@ La lógica está en
   sección.
 - Los meses sin movimientos se rellenan con `BigInteger.ZERO`.
 - El mes actual es parcial: se ignoran los movimientos con fecha posterior a
-  hoy. La validación de movimientos ya impide fechas futuras, pero el cálculo
-  no depende de esa regla.
+  hoy. Este corte no se aplica al desglose por categorías, que suma el mes
+  completo como el resumen de Inicio. La validación de movimientos ya impide
+  fechas futuras, pero el cálculo no depende de esa regla.
 - El cambio de año se resuelve con `YearMonth.minusMonths`, así que la serie
   atraviesa diciembre/enero sin casos especiales.
 
@@ -76,6 +80,12 @@ La lógica está en
   listas o tablas accesibles. Las categorías se identifican por nombre y
   cantidad, no solo por color; la serie tiene leyenda **Ingresos/Gastos** y una
   tabla con los doce meses.
+- Las etiquetas de ambos gráficos usan el color de texto del tema para no quedar
+  en negro sobre la tarjeta oscura. La serie mensual reserva espacio para las
+  doce etiquetas; con letra grande o una pantalla estrecha, el gráfico se puede
+  desplazar en horizontal en lugar de amontonar o recortar los meses.
+- Si no hay ingresos ni gastos en la serie, se mantiene el aviso y la tabla
+  muestra igualmente las doce filas a cero, como pide RF-25.
 - La pantalla explica que el flujo cotidiano no incluye inversiones, ajustes ni
   deuda, y que los ingresos no cuentan como gasto.
 
@@ -85,6 +95,8 @@ La lógica está en
 comprueba:
 
 - exclusión de ingresos y coincidencia del total con `resumirEfectivo`;
+- coincidencia con Inicio aunque haya movimientos del mes posteriores a hoy,
+  manteniendo el corte de la serie;
 - doce meses, ceros, mes actual parcial y límites de año;
 - estado vacío;
 - precisión con importes mayores que `Long`;
@@ -116,8 +128,9 @@ Usa una cuenta de prueba nueva y las reglas de este repositorio.
    **250,00 €** y entra otra vez en **Estadísticas**: Comida muestra
    **250,00 €**, el total **300,00 €** y el mes actual de la serie pasa a
    **300,00 €** de gastos.
-6. Con una cuenta sin movimientos, comprueba los estados vacíos de ambas
-   secciones. En modo avión al abrir la pantalla, aparece el error y
-   **Reintentar** recupera los datos sin cerrar la sesión.
+6. Con una cuenta sin movimientos, comprueba que **Gastos por categoría**
+   muestra su estado vacío y que **Ingresos y gastos** mantiene el aviso pero
+   muestra las doce filas a cero. En modo avión al abrir la pantalla, aparece el
+   error y **Reintentar** recupera los datos sin cerrar la sesión.
 7. Prueba en el emulador de teléfono y en una ventana o tableta ancha: la
    pantalla pasa de una a dos columnas y no se cortan importes ni acciones.

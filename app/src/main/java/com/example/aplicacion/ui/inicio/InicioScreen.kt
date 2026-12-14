@@ -114,7 +114,6 @@ fun InicioScreen(
                         inversiones = inversiones,
                         onIrAMovimientos = onIrAMovimientos,
                         onIrAInversiones = onIrAInversiones,
-                        onIrAEstadisticas = onIrAEstadisticas,
                         onReintentarInversiones = onReintentarInversiones,
                         onReintentarDeuda = { viewModel.reintentarDeuda(usuario.uid) }
                     )
@@ -153,6 +152,11 @@ fun InicioScreen(
                 onGuardar = { viewModel.guardar(usuario.uid) }
             )
         }
+        // Estadísticas carga sus propios movimientos, así que debe seguir siendo
+        // accesible aunque fallen el saldo o los movimientos de Inicio.
+        TextButton(onClick = onIrAEstadisticas, modifier = Modifier.fillMaxWidth()) {
+            Text("Ver estadísticas")
+        }
     }
 }
 
@@ -163,7 +167,6 @@ private fun ResumenInicio(
     inversiones: CargaInversiones,
     onIrAMovimientos: () -> Unit,
     onIrAInversiones: () -> Unit,
-    onIrAEstadisticas: () -> Unit,
     onReintentarInversiones: () -> Unit,
     onReintentarDeuda: () -> Unit
 ) {
@@ -231,16 +234,8 @@ private fun ResumenInicio(
             }
         }
     }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        TextButton(onClick = onIrAMovimientos, modifier = Modifier.weight(1f)) {
-            Text("Ver movimientos")
-        }
-        TextButton(onClick = onIrAEstadisticas, modifier = Modifier.weight(1f)) {
-            Text("Ver estadísticas")
-        }
+    TextButton(onClick = onIrAMovimientos, modifier = Modifier.fillMaxWidth()) {
+        Text("Ver movimientos")
     }
 }
 

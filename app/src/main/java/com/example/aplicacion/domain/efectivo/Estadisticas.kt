@@ -30,8 +30,12 @@ data class ResumenEstadisticas(
 
 /**
  * Gastos por categoría del [mes] elegido y serie de los doce meses naturales que
- * terminan en el mes de [hoy]. Los ingresos no son gasto y los movimientos
- * posteriores a [hoy] no cuentan porque el mes actual está en curso.
+ * terminan en el mes de [hoy]. Los ingresos no son gasto.
+ *
+ * El desglose por categorías suma todos los movimientos del mes elegido, igual
+ * que `resumirEfectivo`, para que ambos totales coincidan aunque haya un registro
+ * fechado después de [hoy] (por ejemplo, por un cambio de zona horaria). La serie
+ * sí descarta las fechas posteriores a [hoy] porque el mes actual está en curso.
  *
  * Solo se usan movimientos cotidianos: inversiones, ajustes de efectivo y deuda
  * se gestionan aparte y no forman parte de este histórico.
@@ -53,7 +57,6 @@ fun calcularEstadisticas(
     var totalGastos = BigInteger.ZERO
 
     for (movimiento in movimientos) {
-        if (movimiento.fecha.isAfter(hoy)) continue
         val importe = movimiento.centimos.toBigInteger()
         val mesMovimiento = YearMonth.from(movimiento.fecha)
         val esIngreso = movimiento.categoria.esIngreso
@@ -63,7 +66,10 @@ fun calcularEstadisticas(
             gastosCategoria[movimiento.categoria] =
                 gastosCategoria.getValue(movimiento.categoria) + importe
         }
-        if (mesMovimiento >= primerMesSerie && mesMovimiento <= mesActual) {
+        if (!movimiento.fecha.isAfter(hoy) &&
+            mesMovimiento >= primerMesSerie &&
+            mesMovimiento <= mesActual
+        ) {
             val acumulado = if (esIngreso) ingresosSerie else gastosSerie
             acumulado[mesMovimiento] = (acumulado[mesMovimiento] ?: BigInteger.ZERO) + importe
         }
