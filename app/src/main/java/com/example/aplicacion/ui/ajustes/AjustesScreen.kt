@@ -54,6 +54,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.aplicacion.ui.componentes.EncabezadoPantalla
 import com.example.aplicacion.R
 import com.example.aplicacion.data.local.RecordatorioNotificacion
 import com.example.aplicacion.domain.acceso.Usuario
@@ -122,7 +123,7 @@ fun AjustesScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("Perfil", style = MaterialTheme.typography.headlineMedium)
+        EncabezadoPantalla("Perfil")
 
         // DATOS DEL PERFIL
         Card(
@@ -132,22 +133,16 @@ fun AjustesScreen(
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer
             )
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(20.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(painterResource(R.drawable.ic_perfil), null, Modifier.size(32.dp))
-                Text(
-                    usuario.nombre,
-                    style = MaterialTheme.typography.titleLarge,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    usuario.correo,
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center
-                )
+                Icon(painterResource(R.drawable.ic_perfil), null, Modifier.size(28.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(usuario.nombre, style = MaterialTheme.typography.titleLarge)
+                    Text(usuario.correo, style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
 

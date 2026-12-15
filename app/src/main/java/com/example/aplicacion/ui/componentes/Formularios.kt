@@ -62,11 +62,7 @@ fun PantallaAcceso(titulo: String, contenido: @Composable ColumnScope.() -> Unit
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 MarcaAplicacion()
-                Text(
-                    text = titulo,
-                    modifier = Modifier.fillMaxWidth(),
-                    style = MaterialTheme.typography.headlineMedium
-                )
+                EncabezadoPantalla(titulo)
                 HorizontalDivider()
                 contenido()
             }

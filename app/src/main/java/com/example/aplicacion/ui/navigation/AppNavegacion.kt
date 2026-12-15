@@ -13,12 +13,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,7 +37,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -195,14 +202,23 @@ internal fun NavegacionPrincipal(
         Scaffold(
             bottomBar = {
                 if (!pantallaAncha) {
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                        for (seccion in SECCIONES) {
-                            NavigationBarItem(
-                                selected = rutaActual == seccion.ruta,
-                                onClick = { irASeccion(navController, seccion.ruta) },
-                                icon = { Icon(painterResource(seccion.icono), contentDescription = null) },
-                                label = { Text(seccion.titulo) }
-                            )
+                    Column {
+                        HorizontalDivider()
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            tonalElevation = 0.dp
+                        ) {
+                            for (seccion in SECCIONES) {
+                                NavigationBarItem(
+                                    selected = rutaActual == seccion.ruta,
+                                    onClick = { irASeccion(navController, seccion.ruta) },
+                                    icon = { Icon(painterResource(seccion.icono), contentDescription = null) },
+                                    label = { EtiquetaSeccion(seccion.titulo) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                    )
+                                )
+                            }
                         }
                     }
                 }
@@ -215,7 +231,7 @@ internal fun NavegacionPrincipal(
             ) {
                 if (pantallaAncha) {
                     NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         windowInsets = WindowInsets(0, 0, 0, 0)
                     ) {
                         for (seccion in SECCIONES) {
@@ -223,7 +239,10 @@ internal fun NavegacionPrincipal(
                                 selected = rutaActual == seccion.ruta,
                                 onClick = { irASeccion(navController, seccion.ruta) },
                                 icon = { Icon(painterResource(seccion.icono), contentDescription = null) },
-                                label = { Text(seccion.titulo) }
+                                label = { EtiquetaSeccion(seccion.titulo) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                )
                             )
                         }
                     }
@@ -398,6 +417,20 @@ private fun InicioUiState.saldoParaDescuento(): SaldoParaDescuento = when (this)
     is InicioUiState.ErrorCarga -> SaldoParaDescuento.Error(mensaje)
     is InicioUiState.Formulario -> SaldoParaDescuento.SinSaldo
     is InicioUiState.Cargado -> SaldoParaDescuento.Disponible(saldo)
+}
+
+@Composable
+private fun EtiquetaSeccion(titulo: String) {
+    Text(
+        titulo,
+        style = MaterialTheme.typography.labelSmall.copy(
+            letterSpacing = 0.sp,
+            textGeometricTransform = TextGeometricTransform(scaleX = 0.94f)
+        ),
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
 }
 
 private fun irASeccion(

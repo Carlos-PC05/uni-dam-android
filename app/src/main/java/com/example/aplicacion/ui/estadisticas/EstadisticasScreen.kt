@@ -36,6 +36,7 @@ import com.example.aplicacion.domain.efectivo.GastoPorCategoria
 import com.example.aplicacion.domain.efectivo.MesEstadisticas
 import com.example.aplicacion.domain.efectivo.ResumenEstadisticas
 import com.example.aplicacion.domain.inversiones.MesValorInversiones
+import com.example.aplicacion.ui.componentes.EncabezadoPantalla
 import com.example.aplicacion.ui.componentes.GraficoColumnasDesplazable
 import com.example.aplicacion.ui.componentes.MensajeError
 import com.example.aplicacion.ui.componentes.SeccionEvolucionInversiones
@@ -73,16 +74,9 @@ fun EstadisticasScreen(
         TextButton(onClick = onVolver, modifier = Modifier.align(Alignment.Start)) {
             Text("Volver a Inicio")
         }
-        Text(
+        EncabezadoPantalla(
             "Estadísticas",
-            modifier = Modifier.fillMaxWidth(),
-            style = MaterialTheme.typography.headlineMedium
-        )
-        Text(
-            "El flujo de caja cotidiano excluye inversiones, ajustes de efectivo y deuda.",
-            modifier = Modifier.fillMaxWidth(),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            "El flujo de caja cotidiano excluye inversiones, ajustes de efectivo y deuda."
         )
 
         // Cada consulta tiene su propio estado: un fallo en inversiones no oculta

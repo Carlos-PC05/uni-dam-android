@@ -45,6 +45,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.aplicacion.ui.componentes.CabeceraTabla
+import com.example.aplicacion.ui.componentes.EncabezadoPantalla
 import com.example.aplicacion.data.repository.INVERSION_NO_EXISTE
 import com.example.aplicacion.domain.acceso.Usuario
 import com.example.aplicacion.domain.inversiones.Inversion
@@ -103,7 +105,7 @@ fun InversionesScreen(
                 onClick = { formularioVisible = false },
                 enabled = !estado.formulario.guardando
             ) { Text("Volver a Inversiones") }
-            Text("Registrar inversión", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+            EncabezadoPantalla("Registrar inversión")
             FormularioInversion(estado.formulario, viewModel, saldo, onReintentarSaldo) {
                 viewModel.guardar(usuario.uid, saldo, onDescontada)
             }
@@ -123,23 +125,18 @@ fun InversionesScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        item {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.Start),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                itemVerticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Inversiones", style = MaterialTheme.typography.headlineMedium)
-                if (carga is CargaInversiones.Cargada) {
-                    Button(
-                        enabled = !estado.formulario.guardando,
-                        onClick = { formularioVisible = true },
-                        shape = MaterialTheme.shapes.small
-                    ) { Text("Registrar inversión") }
-                }
+        item { EncabezadoPantalla("Inversiones", "Cartera y valoraciones") }
+        if (carga is CargaInversiones.Cargada) {
+            item {
+                Button(
+                    enabled = !estado.formulario.guardando,
+                    onClick = { formularioVisible = true },
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                ) { Text("Registrar inversión") }
             }
         }
+
         when (carga) {
             CargaInversiones.Cargando -> item { Text("Consultando tus inversiones…") }
             is CargaInversiones.Error -> item {
@@ -168,6 +165,9 @@ fun InversionesScreen(
                             modifier = Modifier.padding(16.dp)
                         )
                     }
+                }
+                if (inversionesOrdenadas.isNotEmpty()) {
+                    item { CabeceraTabla("Activo", "Valor actual") }
                 }
                 items(inversionesOrdenadas, key = { it.id }) { inversion ->
                     FilaInversion(inversion, onClick = { onVerInversion(inversion.id) })
@@ -217,11 +217,7 @@ fun DetalleInversionScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         OutlinedButton(onClick = onVolver, enabled = !ocupado) { Text("Volver a Inversiones") }
-        Text(
-            if (edicion != null) "Editar inversión" else "Detalle de la inversión",
-            style = MaterialTheme.typography.headlineMedium,
-            textAlign = TextAlign.Center
-        )
+        EncabezadoPantalla(if (edicion != null) "Editar inversión" else "Detalle de la inversión")
         when (carga) {
             CargaInversiones.Cargando -> Text("Consultando inversiones…")
             is CargaInversiones.Error -> ErrorConsultaInversiones(
@@ -434,6 +430,7 @@ private fun FilaInversion(inversion: Inversion, onClick: () -> Unit) {
             }
             Text(
                 text = formatearEuros(valorActual),
+                modifier = Modifier.weight(0.7f),
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.End
             )
