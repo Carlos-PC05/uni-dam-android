@@ -121,5 +121,5 @@ Ejecución realizada el 15 de diciembre de 2026 en la rama `feat/15-validacion-i
 | Android Lint | `./gradlew --no-daemon :app:lintDebug` | `BUILD SUCCESSFUL` (0 errores de lint) |
 | Compilación APK app y test | `./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest` | `BUILD SUCCESSFUL` (ambos APK compilados) |
 | Reglas de Firestore (emuladores Auth + Firestore) | `npm --prefix firebase-tests test` | 48/48 pruebas superadas (0 fallos, 0 omitidas) |
-| Pruebas instrumentadas en dispositivo (`connectedDebugAndroidTest`) | `adb devices` | Sin emulador ni dispositivo conectado en este entorno local; la compilación de `:app:assembleDebugAndroidTest` es correcta y el job `Android` de CI ejecuta `:app:connectedDebugAndroidTest` en API 29. |
+| Pruebas instrumentadas en dispositivo (`connectedDebugAndroidTest`) | `./gradlew --no-daemon :app:connectedDebugAndroidTest` (`Pixel_8a` AVD) | 8/8 pruebas superadas (0 fallos, 0 errores, 0 omitidas) |
 

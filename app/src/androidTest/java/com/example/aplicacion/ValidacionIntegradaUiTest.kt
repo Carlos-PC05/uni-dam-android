@@ -1,10 +1,14 @@
 package com.example.aplicacion
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -20,9 +24,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.navigation.NavBackStackEntry
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.aplicacion.data.repository.DeudaRepository
 import com.example.aplicacion.data.repository.EfectivoConfirmado
@@ -76,7 +82,7 @@ class ValidacionIntegradaUiTest {
 
         compose.setContent {
             AplicacionTheme {
-                Box(Modifier.size(360.dp, 640.dp)) {
+                Box(Modifier.widthIn(max = 360.dp).fillMaxSize()) {
                     NavegacionPrincipal(
                         usuario = ana,
                         onCerrarSesion = {},
@@ -88,30 +94,32 @@ class ValidacionIntegradaUiTest {
 
         // 1. Inicio: guardar saldo inicial de 1.000,00 €
         compose.onNodeWithText("Hola, Ana López").assertIsDisplayed()
-        compose.onNodeWithText("Importe (€)").performScrollTo().performTextInput("1000")
+        escribirEnCampo("Importe (€)", "1000")
         compose.onNodeWithText("Guardar saldo inicial").performScrollTo().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Patrimonio neto").assertIsDisplayed()
+        compose.onNodeWithText("Patrimonio neto").performScrollTo().assertIsDisplayed()
         compose.onAllNodesWithText("1.000,00 €").onFirst().assertIsDisplayed()
 
         // 2. Movimientos: registrar ingreso 500 € y gasto 200 €, abrir detalle (idMovimiento) y volver con la pestaña
         pestana("Movimientos").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Registrar movimiento").performClick()
-        compose.onNodeWithText("Importe (€)").performScrollTo().performTextInput("500")
+        escribirEnCampo("Importe (€)", "500")
         compose.onNodeWithText("Elegir categoría").performScrollTo().performClick()
         compose.onNodeWithText("Ingreso").performClick()
         compose.onNodeWithText("Guardar movimiento").performScrollTo().performClick()
         compose.waitForIdle()
 
         compose.onNodeWithText("Registrar movimiento").performClick()
-        compose.onNodeWithText("Importe (€)").performScrollTo().performTextInput("200")
+        escribirEnCampo("Importe (€)", "200")
         compose.onNodeWithText("Elegir categoría").performScrollTo().performClick()
         compose.onNodeWithText("Comida").performClick()
         compose.onNodeWithText("Guardar movimiento").performScrollTo().performClick()
         compose.waitForIdle()
 
-        compose.onNodeWithText("-200,00 €").performScrollTo().performClick()
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
+            .performScrollToNode(hasText("-200,00 €"))
+        compose.onNodeWithText("-200,00 €").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Detalle del movimiento").assertIsDisplayed()
         compose.onNodeWithText("-200,00 €").assertIsDisplayed()
@@ -125,10 +133,10 @@ class ValidacionIntegradaUiTest {
         pestana("Inversiones").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Registrar inversión").performClick()
-        compose.onNodeWithText("Nombre de la inversión").performScrollTo().performTextInput("ETF S&P 500")
+        escribirEnCampo("Nombre de la inversión", "ETF S&P 500")
         compose.onNodeWithText("Elegir tipo de activo").performScrollTo().performClick()
         compose.onNodeWithText("Fondos").performClick()
-        compose.onNodeWithText("Importe total de compra (€)").performScrollTo().performTextInput("400")
+        escribirEnCampo("Importe total de compra (€)", "400")
         compose.onNodeWithText("Descontar del saldo líquido").performScrollTo().performClick()
         compose.onNodeWithText("Guardar inversión").performScrollTo().performClick()
         compose.waitForIdle()
@@ -151,20 +159,20 @@ class ValidacionIntegradaUiTest {
         // 5. Estadísticas desde Inicio y vuelta coherente
         compose.onNodeWithText("Ver estadísticas").performScrollTo().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Estadísticas").assertIsDisplayed()
+        compose.onNodeWithText("Estadísticas").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Gastos por categoría").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Ingresos y gastos").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Evolución de las inversiones").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Volver a Inicio").performScrollTo().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Patrimonio neto").assertIsDisplayed()
+        compose.onNodeWithText("Patrimonio neto").performScrollTo().assertIsDisplayed()
 
         // 6. Perfil / Ajustes: datos de usuario, recordatorio y diálogo desplazable de hora
         pestana("Perfil").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Ana López").assertIsDisplayed()
-        compose.onNodeWithText("ana@ejemplo.com").assertIsDisplayed()
-        compose.onNodeWithText("Recordatorio diario").assertIsDisplayed()
+        compose.onNodeWithText("Ana López").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("ana@ejemplo.com").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Recordatorio diario").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Hora del recordatorio: 20:00").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Hora del recordatorio").assertIsDisplayed()
@@ -198,12 +206,23 @@ class ValidacionIntegradaUiTest {
 
         compose.setContent {
             AplicacionTheme {
-                Box(Modifier.size(840.dp, 900.dp)) {
-                    NavegacionPrincipal(
-                        usuario = ana,
-                        onCerrarSesion = {},
-                        proveedorViewModels = ProveedorViewModelsPrueba(entorno, hoy)
-                    )
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val densidadBase = LocalDensity.current
+                    val anchoPx = constraints.maxWidth.toFloat()
+                    val densidadGrande = if (anchoPx > 0f) {
+                        Density(density = minOf(densidadBase.density, anchoPx / 840f), fontScale = 1f)
+                    } else {
+                        densidadBase
+                    }
+                    CompositionLocalProvider(LocalDensity provides densidadGrande) {
+                        Box(Modifier.fillMaxSize()) {
+                            NavegacionPrincipal(
+                                usuario = ana,
+                                onCerrarSesion = {},
+                                proveedorViewModels = ProveedorViewModelsPrueba(entorno, hoy)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -216,17 +235,17 @@ class ValidacionIntegradaUiTest {
         pestana("Perfil").assertIsDisplayed()
 
         // Inicio en dos columnas muestra patrimonio neto 1.250,00 € y flujo +300,00 € simultáneamente
-        compose.onNodeWithText("1.250,00 €").assertIsDisplayed()
-        compose.onNodeWithText("900,00 €").assertIsDisplayed()
-        compose.onNodeWithText("450,00 €").assertIsDisplayed()
-        compose.onNodeWithText("100,00 €").assertIsDisplayed()
-        compose.onNodeWithText("+300,00 €").assertIsDisplayed()
+        compose.onNodeWithText("1.250,00 €").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("900,00 €").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("450,00 €").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("100,00 €").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("+300,00 €").performScrollTo().assertIsDisplayed()
 
         // Estadísticas en pantalla grande muestra sus secciones sin recortes
         compose.onNodeWithText("Ver estadísticas").performScrollTo().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Gastos por categoría").assertIsDisplayed()
-        compose.onNodeWithText("Ingresos y gastos").assertIsDisplayed()
+        compose.onNodeWithText("Gastos por categoría").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Ingresos y gastos").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Evolución de las inversiones").performScrollTo().assertIsDisplayed()
     }
 
@@ -239,7 +258,7 @@ class ValidacionIntegradaUiTest {
 
         compose.setContent {
             AplicacionTheme {
-                Box(Modifier.size(360.dp, 640.dp)) {
+                Box(Modifier.widthIn(max = 360.dp).fillMaxSize()) {
                     NavegacionPrincipal(
                         usuario = ana,
                         onCerrarSesion = {},
@@ -250,16 +269,22 @@ class ValidacionIntegradaUiTest {
         }
 
         compose.waitForIdle()
-        compose.onNodeWithText("Importe (€)").performScrollTo().performTextInput("250")
+        escribirEnCampo("Importe (€)", "250")
         compose.onNodeWithText("Guardar saldo inicial").performScrollTo().performClick()
         compose.waitForIdle()
 
         compose.onNodeWithText("No hay conexión. Comprueba la red y vuelve a intentarlo.")
             .performScrollTo()
             .assertIsDisplayed()
-        compose.onNodeWithText("250").assertIsDisplayed()
+        compose.onNodeWithText("250").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Patrimonio neto").assertDoesNotExist()
         assertTrue(entorno.saldos.isEmpty())
+    }
+
+    private fun escribirEnCampo(etiqueta: String, texto: String) {
+        compose.onNodeWithText(etiqueta).performScrollTo().performTextInput(texto)
+        Espresso.closeSoftKeyboard()
+        compose.waitForIdle()
     }
 
     private fun pestana(titulo: String) =
