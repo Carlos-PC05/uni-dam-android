@@ -1,5 +1,6 @@
 ﻿package com.example.aplicacion.ui.navigation
 
+import android.net.Uri
 import com.example.aplicacion.R
 
 object Rutas {
@@ -14,6 +15,9 @@ object Rutas {
     const val ID_INVERSION = "idInversion"
     const val DETALLE_INVERSION = "$INVERSIONES/{$ID_INVERSION}"
     const val AJUSTES = "ajustes"
+
+    fun detalleMovimiento(id: String): String = "$MOVIMIENTOS/${Uri.encode(id)}"
+    fun detalleInversion(id: String): String = "$INVERSIONES/${Uri.encode(id)}"
 }
 
 data class Seccion(

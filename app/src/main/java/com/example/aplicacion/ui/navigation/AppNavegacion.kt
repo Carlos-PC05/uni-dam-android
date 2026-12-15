@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -47,6 +49,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.aplicacion.domain.acceso.Usuario
 import com.example.aplicacion.ui.ajustes.AjustesScreen
+import com.example.aplicacion.ui.ajustes.AjustesViewModel
 import com.example.aplicacion.ui.auth.BienvenidaScreen
 import com.example.aplicacion.ui.auth.LoginScreen
 import com.example.aplicacion.ui.auth.RegistroScreen
@@ -134,16 +137,56 @@ fun NavegacionAcceso(destinoInicial: String, onEntrar: (Usuario) -> Unit) {
 }
 
 // CON SESIÓN
+internal interface ProveedorViewModelsNavegacion {
+    @Composable
+    fun inicio(entrada: NavBackStackEntry): InicioViewModel
+
+    @Composable
+    fun movimientos(entrada: NavBackStackEntry): MovimientosViewModel
+
+    @Composable
+    fun inversiones(entrada: NavBackStackEntry): InversionesViewModel
+
+    @Composable
+    fun estadisticas(entrada: NavBackStackEntry): EstadisticasViewModel
+
+    @Composable
+    fun ajustes(entrada: NavBackStackEntry): AjustesViewModel
+}
+
+internal object ProveedorViewModelsHilt : ProveedorViewModelsNavegacion {
+    @Composable
+    override fun inicio(entrada: NavBackStackEntry): InicioViewModel = hiltViewModel(entrada)
+
+    @Composable
+    override fun movimientos(entrada: NavBackStackEntry): MovimientosViewModel = hiltViewModel(entrada)
+
+    @Composable
+    override fun inversiones(entrada: NavBackStackEntry): InversionesViewModel = hiltViewModel(entrada)
+
+    @Composable
+    override fun estadisticas(entrada: NavBackStackEntry): EstadisticasViewModel = hiltViewModel(entrada)
+
+    @Composable
+    override fun ajustes(entrada: NavBackStackEntry): AjustesViewModel = hiltViewModel(entrada)
+}
+
+private fun seccionDeRuta(ruta: String?): String? = when (ruta) {
+    Rutas.DETALLE_MOVIMIENTO -> Rutas.MOVIMIENTOS
+    Rutas.DETALLE_INVERSION -> Rutas.INVERSIONES
+    Rutas.ESTADISTICAS -> Rutas.INICIO
+    else -> ruta
+}
+
 @Composable
-fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
-    val navController = rememberNavController()
+internal fun NavegacionPrincipal(
+    usuario: Usuario,
+    onCerrarSesion: () -> Unit,
+    navController: NavHostController = rememberNavController(),
+    proveedorViewModels: ProveedorViewModelsNavegacion = ProveedorViewModelsHilt
+) {
     val entradaActual by navController.currentBackStackEntryAsState()
-    val rutaActual = when (val ruta = entradaActual?.destination?.route) {
-        Rutas.DETALLE_MOVIMIENTO -> Rutas.MOVIMIENTOS
-        Rutas.DETALLE_INVERSION -> Rutas.INVERSIONES
-        Rutas.ESTADISTICAS -> Rutas.INICIO
-        else -> ruta
-    }
+    val rutaActual = seccionDeRuta(entradaActual?.destination?.route)
 
     BoxWithConstraints {
         // DISEÑO ADAPTATIVO
@@ -191,16 +234,16 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                     modifier = Modifier.weight(1f)
                 ) {
                     composable(Rutas.INICIO) { entrada ->
-                        ConDatosEfectivo(entrada, usuario) { inicio, movimientos, inicioVm, movimientosVm ->
-                            ConDatosInversiones(entrada, usuario) { inversiones, inversionesVm ->
+                        ConDatosEfectivo(entrada, usuario, proveedorViewModels) { inicio, movimientos, inicioVm, movimientosVm ->
+                            ConDatosInversiones(entrada, usuario, proveedorViewModels) { inversiones, inversionesVm ->
                                 InicioScreen(
                                     usuario = usuario,
                                     estado = inicio,
                                     viewModel = inicioVm,
                                     movimientos = movimientos.carga,
                                     inversiones = inversiones.carga,
-                                    onIrAMovimientos = { irASeccion(navController, Rutas.MOVIMIENTOS) },
-                                    onIrAInversiones = { irASeccion(navController, Rutas.INVERSIONES) },
+                                    onIrAMovimientos = { irASeccion(navController, Rutas.MOVIMIENTOS, restaurarEstado = false) },
+                                    onIrAInversiones = { irASeccion(navController, Rutas.INVERSIONES, restaurarEstado = false) },
                                     onIrAEstadisticas = { navController.navigate(Rutas.ESTADISTICAS) },
                                     onReintentarMovimientos = { movimientosVm.cargarSiHaceFalta(usuario.uid) },
                                     onReintentarInversiones = { inversionesVm.cargarSiHaceFalta(usuario.uid) },
@@ -211,15 +254,15 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                     }
                     composable(Rutas.MOVIMIENTOS) { entrada ->
                         val inicio = remember(entrada) { navController.getBackStackEntry(Rutas.INICIO) }
-                        ConDatosEfectivo(inicio, usuario) { saldo, movimientos, inicioVm, movimientosVm ->
+                        ConDatosEfectivo(inicio, usuario, proveedorViewModels) { saldo, movimientos, inicioVm, movimientosVm ->
                             MovimientosScreen(
                                 usuario = usuario,
                                 inicio = saldo,
                                 estado = movimientos,
                                 viewModel = movimientosVm,
                                 onReintentarSaldo = { inicioVm.reintentar(usuario.uid) },
-                                onIrAInicio = { irASeccion(navController, Rutas.INICIO) },
-                                onVerMovimiento = { navController.navigate("${Rutas.MOVIMIENTOS}/$it") }
+                                onIrAInicio = { irASeccion(navController, Rutas.INICIO, restaurarEstado = false) },
+                                onVerMovimiento = { navController.navigate(Rutas.detalleMovimiento(it)) }
                             )
                         }
                     }
@@ -229,7 +272,7 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                     ) { entrada ->
                         val inicio = remember(entrada) { navController.getBackStackEntry(Rutas.INICIO) }
                         val id = entrada.arguments?.getString(Rutas.ID_MOVIMIENTO).orEmpty()
-                        ConDatosEfectivo(inicio, usuario) { saldo, movimientos, inicioVm, movimientosVm ->
+                        ConDatosEfectivo(inicio, usuario, proveedorViewModels) { saldo, movimientos, inicioVm, movimientosVm ->
                             DetalleMovimientoScreen(
                                 usuario = usuario,
                                 inicio = saldo,
@@ -237,17 +280,17 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                                 viewModel = movimientosVm,
                                 id = id,
                                 onReintentarSaldo = { inicioVm.reintentar(usuario.uid) },
-                                onVolver = { navController.popBackStack() }
+                                onVolver = { navController.popBackStack(Rutas.MOVIMIENTOS, inclusive = false) }
                             )
                         }
                     }
                     composable(Rutas.INVERSIONES) { entrada ->
                         val inicio = remember(entrada) { navController.getBackStackEntry(Rutas.INICIO) }
                         // Inversiones necesita el saldo inicial de Inicio para saber si puede descontar
-                        val inicioVm: InicioViewModel = hiltViewModel(inicio)
+                        val inicioVm = proveedorViewModels.inicio(inicio)
                         val estadoInicio by inicioVm.estado.collectAsStateWithLifecycle()
                         LaunchedEffect(usuario.uid, inicioVm) { inicioVm.cargarSiHaceFalta(usuario.uid) }
-                        ConDatosInversiones(inicio, usuario) { inversiones, inversionesVm ->
+                        ConDatosInversiones(inicio, usuario, proveedorViewModels) { inversiones, inversionesVm ->
                             InversionesScreen(
                                 usuario = usuario,
                                 estado = inversiones,
@@ -255,7 +298,7 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                                 saldo = estadoInicio.saldoParaDescuento(),
                                 onReintentarSaldo = { inicioVm.reintentar(usuario.uid) },
                                 onDescontada = { inicioVm.recargarTotales(usuario.uid) },
-                                onVerInversion = { navController.navigate("${Rutas.INVERSIONES}/$it") }
+                                onVerInversion = { navController.navigate(Rutas.detalleInversion(it)) }
                             )
                         }
                     }
@@ -264,11 +307,11 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                         arguments = listOf(navArgument(Rutas.ID_INVERSION) { type = NavType.StringType })
                     ) { entrada ->
                         val inicio = remember(entrada) { navController.getBackStackEntry(Rutas.INICIO) }
-                        val inicioVm: InicioViewModel = hiltViewModel(inicio)
+                        val inicioVm = proveedorViewModels.inicio(inicio)
                         val estadoInicio by inicioVm.estado.collectAsStateWithLifecycle()
                         LaunchedEffect(usuario.uid, inicioVm) { inicioVm.cargarSiHaceFalta(usuario.uid) }
                         val id = entrada.arguments?.getString(Rutas.ID_INVERSION).orEmpty()
-                        ConDatosInversiones(inicio, usuario) { inversiones, inversionesVm ->
+                        ConDatosInversiones(inicio, usuario, proveedorViewModels) { inversiones, inversionesVm ->
                             DetalleInversionScreen(
                                 usuario = usuario,
                                 estado = inversiones,
@@ -277,12 +320,12 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                                 id = id,
                                 onReintentarSaldo = { inicioVm.reintentar(usuario.uid) },
                                 onDatosCambiados = { inicioVm.recargarTotales(usuario.uid) },
-                                onVolver = { navController.popBackStack() }
+                                onVolver = { navController.popBackStack(Rutas.INVERSIONES, inclusive = false) }
                             )
                         }
                     }
-                    composable(Rutas.ESTADISTICAS) {
-                        val estadisticasVm: EstadisticasViewModel = hiltViewModel()
+                    composable(Rutas.ESTADISTICAS) { entrada ->
+                        val estadisticasVm = proveedorViewModels.estadisticas(entrada)
                         val estado by estadisticasVm.estado.collectAsStateWithLifecycle()
                         LaunchedEffect(usuario.uid, estadisticasVm) {
                             estadisticasVm.cargar(usuario.uid)
@@ -297,14 +340,18 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
                             },
                             onCambiarMes = estadisticasVm::cambiarMes,
                             onVolver = {
-                                if (!navController.popBackStack()) {
-                                    irASeccion(navController, Rutas.INICIO)
+                                if (!navController.popBackStack(Rutas.INICIO, inclusive = false)) {
+                                    irASeccion(navController, Rutas.INICIO, restaurarEstado = false)
                                 }
                             }
                         )
                     }
-                    composable(Rutas.AJUSTES) {
-                        AjustesScreen(usuario = usuario, onCerrarSesion = onCerrarSesion)
+                    composable(Rutas.AJUSTES) { entrada ->
+                        AjustesScreen(
+                            usuario = usuario,
+                            onCerrarSesion = onCerrarSesion,
+                            viewModel = proveedorViewModels.ajustes(entrada)
+                        )
                     }
                 }
             }
@@ -316,10 +363,11 @@ fun NavegacionPrincipal(usuario: Usuario, onCerrarSesion: () -> Unit) {
 private fun ConDatosEfectivo(
     entradaInicio: NavBackStackEntry,
     usuario: Usuario,
+    proveedorViewModels: ProveedorViewModelsNavegacion,
     contenido: @Composable (InicioUiState, MovimientosUiState, InicioViewModel, MovimientosViewModel) -> Unit
 ) {
-    val inicioVm: InicioViewModel = hiltViewModel(entradaInicio)
-    val movimientosVm: MovimientosViewModel = hiltViewModel(entradaInicio)
+    val inicioVm = proveedorViewModels.inicio(entradaInicio)
+    val movimientosVm = proveedorViewModels.movimientos(entradaInicio)
     val inicio by inicioVm.estado.collectAsStateWithLifecycle()
     val movimientos by movimientosVm.estado.collectAsStateWithLifecycle()
     val saldoDisponible = inicio is InicioUiState.Cargado
@@ -335,9 +383,10 @@ private fun ConDatosEfectivo(
 private fun ConDatosInversiones(
     entradaInicio: NavBackStackEntry,
     usuario: Usuario,
+    proveedorViewModels: ProveedorViewModelsNavegacion,
     contenido: @Composable (InversionesUiState, InversionesViewModel) -> Unit
 ) {
-    val inversionesVm: InversionesViewModel = hiltViewModel(entradaInicio)
+    val inversionesVm = proveedorViewModels.inversiones(entradaInicio)
     val inversiones by inversionesVm.estado.collectAsStateWithLifecycle()
 
     LaunchedEffect(usuario.uid, inversionesVm) { inversionesVm.cargarSiHaceFalta(usuario.uid) }
@@ -351,13 +400,23 @@ private fun InicioUiState.saldoParaDescuento(): SaldoParaDescuento = when (this)
     is InicioUiState.Cargado -> SaldoParaDescuento.Disponible(saldo)
 }
 
-private fun irASeccion(navController: NavHostController, ruta: String) {
+private fun irASeccion(
+    navController: NavHostController,
+    ruta: String,
+    restaurarEstado: Boolean = true
+) {
+    val destinoActual = navController.currentDestination?.route
+    if (destinoActual == ruta) return
+    if (seccionDeRuta(destinoActual) == ruta) {
+        navController.popBackStack(ruta, inclusive = false)
+        return
+    }
     navController.navigate(ruta) {
         popUpTo(navController.graph.findStartDestination().id) {
             saveState = true
         }
         launchSingleTop = true
-        restoreState = true
+        restoreState = restaurarEstado
     }
 }
 
@@ -381,6 +440,7 @@ fun PantallaErrorSesion(mensaje: String, onReintentar: () -> Unit, onSalir: () -
         modifier = Modifier
             .fillMaxSize()
             .safeDrawingPadding()
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally
