@@ -1,6 +1,5 @@
 package com.example.aplicacion.ui.inicio
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -31,8 +30,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardType
@@ -55,14 +52,8 @@ import com.example.aplicacion.ui.componentes.formatearEurosConSigno
 import com.example.aplicacion.ui.componentes.formatearFecha
 import com.example.aplicacion.ui.inversiones.CargaInversiones
 import com.example.aplicacion.ui.movimientos.CargaMovimientos
-import com.example.aplicacion.ui.theme.CifraEfectivo
-import com.example.aplicacion.ui.theme.FondoEfectivo
-import com.example.aplicacion.ui.theme.FondoEfectivoFinal
 import com.example.aplicacion.ui.theme.colorImportePositivo
 import java.time.YearMonth
-
-// Color claro de error con contraste > 6,5:1 sobre el degradado verde oscuro (#00482F..#006642)
-private val CifraPatrimonioNegativo = Color(0xFFFFB4AB)
 
 @Composable
 fun InicioScreen(
@@ -90,7 +81,14 @@ fun InicioScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("Hola, ${usuario.nombre}", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Resumen de patrimonio", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                usuario.nombre,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
         when (estado) {
             is InicioUiState.Cargado -> when (movimientos) {
@@ -245,38 +243,36 @@ private fun TarjetaPatrimonio(
     pendiente: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val colorCifra = when {
-        !disponible -> CifraEfectivo
-        patrimonio.patrimonioNeto.signum() < 0 -> CifraPatrimonioNegativo
-        else -> CifraEfectivo
-    }
     val textoCifra = when {
         disponible -> formatearEuros(patrimonio.patrimonioNeto)
         pendiente -> "Pendiente…"
         else -> "No disponible"
     }
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(Brush.horizontalGradient(listOf(FondoEfectivo, FondoEfectivoFinal)))
-            .padding(horizontal = 24.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        Text("Patrimonio neto", style = MaterialTheme.typography.bodyMedium, color = Color.White)
-        Text(
-            textoCifra,
-            style = MaterialTheme.typography.displaySmall,
-            color = colorCifra,
-            textAlign = TextAlign.Center
-        )
-        Text(
-            "Efectivo + inversiones − deuda",
-            style = MaterialTheme.typography.bodySmall,
-            color = Color.White.copy(alpha = 0.85f),
-            textAlign = TextAlign.Center
-        )
+        Column(
+            modifier = Modifier.padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("Patrimonio neto", style = MaterialTheme.typography.titleMedium)
+            Text(
+                textoCifra,
+                style = MaterialTheme.typography.displaySmall,
+                color = if (disponible && patrimonio.patrimonioNeto.signum() < 0) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                }
+            )
+            Text(
+                "Efectivo + inversiones − deuda",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -299,7 +295,7 @@ private fun DesglosePatrimonio(
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilaPatrimonio(
                 etiqueta = "Efectivo disponible",
@@ -377,7 +373,7 @@ private fun FilaPatrimonioConError(
     mensajeError: String,
     onReintentar: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -404,7 +400,11 @@ private fun FlujoMensual(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Flujo de caja mensual", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Text(
+            "Flujo de caja mensual",
+            modifier = Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.titleLarge
+        )
         SelectorMes(mes, onMes)
         GraficoFlujo(resumen)
         HorizontalDivider()

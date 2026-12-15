@@ -93,7 +93,7 @@ class ValidacionIntegradaUiTest {
         }
 
         // 1. Inicio: guardar saldo inicial de 1.000,00 €
-        compose.onNodeWithText("Hola, Ana López").assertIsDisplayed()
+        compose.onNodeWithText("Resumen de patrimonio").assertIsDisplayed()
         escribirEnCampo("Importe (€)", "1000")
         compose.onNodeWithText("Guardar saldo inicial").performScrollTo().performClick()
         compose.waitForIdle()
