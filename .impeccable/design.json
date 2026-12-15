@@ -1,0 +1,355 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-15T17:14:05Z",
+  "title": "Sistema de diseño · Mis finanzas",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Tinta verde",
+        "tonalRamp": ["oklch(15% 0.0225 167.5)", "oklch(26% 0.0405 167.5)", "oklch(38% 0.0547 167.5)", "oklch(50% 0.0643 167.5)", "oklch(62% 0.0611 167.5)", "oklch(74% 0.0482 167.5)", "oklch(86% 0.0322 167.5)", "oklch(95% 0.0161 167.5)" ]
+      },
+      "on-primary": {
+        "role": "primary",
+        "displayName": "Texto de acción",
+        "tonalRamp": ["oklch(15% 0.0000 89.9)", "oklch(26% 0.0000 89.9)", "oklch(38% 0.0000 89.9)", "oklch(50% 0.0000 89.9)", "oklch(62% 0.0000 89.9)", "oklch(74% 0.0000 89.9)", "oklch(86% 0.0000 89.9)", "oklch(95% 0.0000 89.9)" ]
+      },
+      "selection": {
+        "role": "primary",
+        "displayName": "Fondo de selección",
+        "tonalRamp": ["oklch(15% 0.0067 152.8)", "oklch(26% 0.0121 152.8)", "oklch(38% 0.0164 152.8)", "oklch(50% 0.0192 152.8)", "oklch(62% 0.0183 152.8)", "oklch(74% 0.0144 152.8)", "oklch(86% 0.0096 152.8)", "oklch(95% 0.0048 152.8)" ]
+      },
+      "secondary": {
+        "role": "secondary",
+        "displayName": "Oliva",
+        "tonalRamp": ["oklch(15% 0.0101 122.5)", "oklch(26% 0.0182 122.5)", "oklch(38% 0.0246 122.5)", "oklch(50% 0.0289 122.5)", "oklch(62% 0.0274 122.5)", "oklch(74% 0.0217 122.5)", "oklch(86% 0.0144 122.5)", "oklch(95% 0.0072 122.5)" ]
+      },
+      "secondary-container": {
+        "role": "secondary",
+        "displayName": "Fondo oliva",
+        "tonalRamp": ["oklch(15% 0.0051 106.7)", "oklch(26% 0.0092 106.7)", "oklch(38% 0.0125 106.7)", "oklch(50% 0.0146 106.7)", "oklch(62% 0.0139 106.7)", "oklch(74% 0.0110 106.7)", "oklch(86% 0.0073 106.7)", "oklch(95% 0.0037 106.7)" ]
+      },
+      "amber": {
+        "role": "tertiary",
+        "displayName": "Ocre",
+        "tonalRamp": ["oklch(15% 0.0290 73.2)", "oklch(26% 0.0521 73.2)", "oklch(38% 0.0703 73.2)", "oklch(50% 0.0827 73.2)", "oklch(62% 0.0786 73.2)", "oklch(74% 0.0621 73.2)", "oklch(86% 0.0414 73.2)", "oklch(95% 0.0207 73.2)" ]
+      },
+      "amber-container": {
+        "role": "tertiary",
+        "displayName": "Fondo ocre",
+        "tonalRamp": ["oklch(15% 0.0141 83.1)", "oklch(26% 0.0255 83.1)", "oklch(38% 0.0344 83.1)", "oklch(50% 0.0404 83.1)", "oklch(62% 0.0384 83.1)", "oklch(74% 0.0303 83.1)", "oklch(86% 0.0202 83.1)", "oklch(95% 0.0101 83.1)" ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Papel",
+        "tonalRamp": ["#181F1B", "#202A24", "#263129", "#2D3830", "#333F35", "#DFDDCF", "#E8E5D8", "#FFFCF3" ]
+      },
+      "paper-raised": {
+        "role": "neutral",
+        "displayName": "Papel de sección",
+        "tonalRamp": ["#181F1B", "#202A24", "#263129", "#2D3830", "#333F35", "#DFDDCF", "#E8E5D8", "#FFFCF3" ]
+      },
+      "paper-container": {
+        "role": "neutral",
+        "displayName": "Superficie base",
+        "tonalRamp": ["#181F1B", "#202A24", "#263129", "#2D3830", "#333F35", "#DFDDCF", "#E8E5D8", "#FFFCF3" ]
+      },
+      "paper-container-high": {
+        "role": "neutral",
+        "displayName": "Superficie alta",
+        "tonalRamp": ["#181F1B", "#202A24", "#263129", "#2D3830", "#333F35", "#DFDDCF", "#E8E5D8", "#FFFCF3" ]
+      },
+      "paper-container-highest": {
+        "role": "neutral",
+        "displayName": "Superficie superior",
+        "tonalRamp": ["#181F1B", "#202A24", "#263129", "#2D3830", "#333F35", "#DFDDCF", "#E8E5D8", "#FFFCF3" ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Tinta de lectura",
+        "tonalRamp": ["oklch(15% 0.0063 151.7)", "oklch(26% 0.0114 151.7)", "oklch(38% 0.0153 151.7)", "oklch(50% 0.0180 151.7)", "oklch(62% 0.0171 151.7)", "oklch(74% 0.0135 151.7)", "oklch(86% 0.0090 151.7)", "oklch(95% 0.0045 151.7)" ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Tinta secundaria",
+        "tonalRamp": ["oklch(15% 0.0072 145.2)", "oklch(26% 0.0130 145.2)", "oklch(38% 0.0175 145.2)", "oklch(50% 0.0206 145.2)", "oklch(62% 0.0195 145.2)", "oklch(74% 0.0154 145.2)", "oklch(86% 0.0103 145.2)", "oklch(95% 0.0051 145.2)" ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Filete",
+        "tonalRamp": ["oklch(15% 0.0074 137.8)", "oklch(26% 0.0134 137.8)", "oklch(38% 0.0181 137.8)", "oklch(50% 0.0212 137.8)", "oklch(62% 0.0202 137.8)", "oklch(74% 0.0159 137.8)", "oklch(86% 0.0106 137.8)", "oklch(95% 0.0053 137.8)" ]
+      },
+      "rule-soft": {
+        "role": "neutral",
+        "displayName": "Filete sutil",
+        "tonalRamp": ["oklch(15% 0.0066 110.1)", "oklch(26% 0.0119 110.1)", "oklch(38% 0.0161 110.1)", "oklch(50% 0.0190 110.1)", "oklch(62% 0.0180 110.1)", "oklch(74% 0.0142 110.1)", "oklch(86% 0.0095 110.1)", "oklch(95% 0.0047 110.1)" ]
+      },
+      "balance": {
+        "role": "primary",
+        "displayName": "Verde del efectivo",
+        "tonalRamp": ["oklch(15% 0.0168 169.4)", "oklch(26% 0.0302 169.4)", "oklch(38% 0.0407 169.4)", "oklch(50% 0.0479 169.4)", "oklch(62% 0.0455 169.4)", "oklch(74% 0.0359 169.4)", "oklch(86% 0.0240 169.4)", "oklch(95% 0.0120 169.4)" ]
+      },
+      "balance-ink": {
+        "role": "primary",
+        "displayName": "Marfil del efectivo",
+        "tonalRamp": ["oklch(15% 0.0063 89.4)", "oklch(26% 0.0113 89.4)", "oklch(38% 0.0153 89.4)", "oklch(50% 0.0180 89.4)", "oklch(62% 0.0171 89.4)", "oklch(74% 0.0135 89.4)", "oklch(86% 0.0090 89.4)", "oklch(95% 0.0045 89.4)" ]
+      },
+      "balance-rule": {
+        "role": "primary",
+        "displayName": "Filete del efectivo",
+        "tonalRamp": ["oklch(15% 0.0193 158.5)", "oklch(26% 0.0347 158.5)", "oklch(38% 0.0468 158.5)", "oklch(50% 0.0551 158.5)", "oklch(62% 0.0524 158.5)", "oklch(74% 0.0413 158.5)", "oklch(86% 0.0276 158.5)", "oklch(95% 0.0138 158.5)" ]
+      },
+      "positive": {
+        "role": "success",
+        "displayName": "Importe positivo",
+        "tonalRamp": ["oklch(15% 0.0390 159.3)", "oklch(26% 0.0702 159.3)", "oklch(38% 0.0947 159.3)", "oklch(50% 0.1114 159.3)", "oklch(62% 0.1059 159.3)", "oklch(74% 0.0836 159.3)", "oklch(86% 0.0557 159.3)", "oklch(95% 0.0279 159.3)" ]
+      },
+      "dark-primary": {
+        "role": "primary",
+        "displayName": "Tinta verde en modo oscuro",
+        "tonalRamp": ["oklch(15% 0.0244 156.3)", "oklch(26% 0.0439 156.3)", "oklch(38% 0.0592 156.3)", "oklch(50% 0.0696 156.3)", "oklch(62% 0.0661 156.3)", "oklch(74% 0.0522 156.3)", "oklch(86% 0.0348 156.3)", "oklch(95% 0.0174 156.3)" ]
+      },
+      "dark-on-primary": {
+        "role": "primary",
+        "displayName": "Texto de acción en modo oscuro",
+        "tonalRamp": ["oklch(15% 0.0171 165.6)", "oklch(26% 0.0309 165.6)", "oklch(38% 0.0416 165.6)", "oklch(50% 0.0490 165.6)", "oklch(62% 0.0465 165.6)", "oklch(74% 0.0367 165.6)", "oklch(86% 0.0245 165.6)", "oklch(95% 0.0122 165.6)" ]
+      },
+      "dark-selection": {
+        "role": "primary",
+        "displayName": "Fondo de selección en modo oscuro",
+        "tonalRamp": ["oklch(15% 0.0153 167.8)", "oklch(26% 0.0275 167.8)", "oklch(38% 0.0371 167.8)", "oklch(50% 0.0437 167.8)", "oklch(62% 0.0415 167.8)", "oklch(74% 0.0328 167.8)", "oklch(86% 0.0218 167.8)", "oklch(95% 0.0109 167.8)" ]
+      },
+      "dark-secondary": {
+        "role": "secondary",
+        "displayName": "Oliva en modo oscuro",
+        "tonalRamp": ["oklch(15% 0.0131 125.9)", "oklch(26% 0.0235 125.9)", "oklch(38% 0.0317 125.9)", "oklch(50% 0.0373 125.9)", "oklch(62% 0.0355 125.9)", "oklch(74% 0.0280 125.9)", "oklch(86% 0.0187 125.9)", "oklch(95% 0.0093 125.9)" ]
+      },
+      "dark-secondary-container": {
+        "role": "secondary",
+        "displayName": "Fondo oliva en modo oscuro",
+        "tonalRamp": ["oklch(15% 0.0082 149.9)", "oklch(26% 0.0147 149.9)", "oklch(38% 0.0198 149.9)", "oklch(50% 0.0233 149.9)", "oklch(62% 0.0221 149.9)", "oklch(74% 0.0175 149.9)", "oklch(86% 0.0117 149.9)", "oklch(95% 0.0058 149.9)" ]
+      },
+      "dark-amber": {
+        "role": "tertiary",
+        "displayName": "Ocre en modo oscuro",
+        "tonalRamp": ["oklch(15% 0.0284 81.2)", "oklch(26% 0.0510 81.2)", "oklch(38% 0.0689 81.2)", "oklch(50% 0.0810 81.2)", "oklch(62% 0.0770 81.2)", "oklch(74% 0.0608 81.2)", "oklch(86% 0.0405 81.2)", "oklch(95% 0.0203 81.2)" ]
+      },
+      "dark-amber-container": {
+        "role": "tertiary",
+        "displayName": "Fondo ocre en modo oscuro",
+        "tonalRamp": ["oklch(15% 0.0183 77.2)", "oklch(26% 0.0329 77.2)", "oklch(38% 0.0444 77.2)", "oklch(50% 0.0522 77.2)", "oklch(62% 0.0496 77.2)", "oklch(74% 0.0391 77.2)", "oklch(86% 0.0261 77.2)", "oklch(95% 0.0130 77.2)" ]
+      },
+      "dark-paper": {
+        "role": "neutral",
+        "displayName": "Papel en modo oscuro",
+        "tonalRamp": ["#181F1B", "#202A24", "#263129", "#2D3830", "#333F35", "#DFDDCF", "#E8E5D8", "#FFFCF3" ]
+      },
+      "dark-paper-raised": {
+        "role": "neutral",
+        "displayName": "Papel de sección en modo oscuro",
+        "tonalRamp": ["#181F1B", "#202A24", "#263129", "#2D3830", "#333F35", "#DFDDCF", "#E8E5D8", "#FFFCF3" ]
+      },
+      "dark-paper-container": {
+        "role": "neutral",
+        "displayName": "Superficie base en modo oscuro",
+        "tonalRamp": ["#181F1B", "#202A24", "#263129", "#2D3830", "#333F35", "#DFDDCF", "#E8E5D8", "#FFFCF3" ]
+      },
+      "dark-paper-container-high": {
+        "role": "neutral",
+        "displayName": "Superficie alta en modo oscuro",
+        "tonalRamp": ["#181F1B", "#202A24", "#263129", "#2D3830", "#333F35", "#DFDDCF", "#E8E5D8", "#FFFCF3" ]
+      },
+      "dark-ink": {
+        "role": "neutral",
+        "displayName": "Tinta de lectura en modo oscuro",
+        "tonalRamp": ["oklch(15% 0.0047 102.0)", "oklch(26% 0.0084 102.0)", "oklch(38% 0.0113 102.0)", "oklch(50% 0.0133 102.0)", "oklch(62% 0.0126 102.0)", "oklch(74% 0.0100 102.0)", "oklch(86% 0.0067 102.0)", "oklch(95% 0.0033 102.0)" ]
+      },
+      "dark-ink-muted": {
+        "role": "neutral",
+        "displayName": "Tinta secundaria en modo oscuro",
+        "tonalRamp": ["oklch(15% 0.0068 130.2)", "oklch(26% 0.0122 130.2)", "oklch(38% 0.0164 130.2)", "oklch(50% 0.0194 130.2)", "oklch(62% 0.0184 130.2)", "oklch(74% 0.0145 130.2)", "oklch(86% 0.0097 130.2)", "oklch(95% 0.0048 130.2)" ]
+      },
+      "dark-rule": {
+        "role": "neutral",
+        "displayName": "Filete en modo oscuro",
+        "tonalRamp": ["oklch(15% 0.0076 145.4)", "oklch(26% 0.0136 145.4)", "oklch(38% 0.0184 145.4)", "oklch(50% 0.0216 145.4)", "oklch(62% 0.0205 145.4)", "oklch(74% 0.0162 145.4)", "oklch(86% 0.0108 145.4)", "oklch(95% 0.0054 145.4)" ]
+      },
+      "dark-rule-soft": {
+        "role": "neutral",
+        "displayName": "Filete sutil en modo oscuro",
+        "tonalRamp": ["oklch(15% 0.0085 154.1)", "oklch(26% 0.0153 154.1)", "oklch(38% 0.0206 154.1)", "oklch(50% 0.0243 154.1)", "oklch(62% 0.0230 154.1)", "oklch(74% 0.0182 154.1)", "oklch(86% 0.0121 154.1)", "oklch(95% 0.0061 154.1)" ]
+      },
+      "dark-positive": {
+        "role": "success",
+        "displayName": "Importe positivo en modo oscuro",
+        "tonalRamp": ["oklch(15% 0.0351 146.7)", "oklch(26% 0.0632 146.7)", "oklch(38% 0.0852 146.7)", "oklch(50% 0.1003 146.7)", "oklch(62% 0.0953 146.7)", "oklch(74% 0.0752 146.7)", "oklch(86% 0.0501 146.7)", "oklch(95% 0.0251 146.7)" ]
+      }
+    },
+    "typographyMeta": {
+      "display-small": {
+        "displayName": "Cifra destacada",
+        "purpose": "Importes protagonistas con números tabulares."
+      },
+      "headline-large": {
+        "displayName": "Título de bienvenida",
+        "purpose": "Nombre de la aplicación en su panel de bienvenida."
+      },
+      "headline-medium": {
+        "displayName": "Título de pantalla",
+        "purpose": "Encabezado principal de la vista."
+      },
+      "title-large": {
+        "displayName": "Título de sección",
+        "purpose": "Encabezado editorial de un bloque."
+      },
+      "title-medium": {
+        "displayName": "Dato de fila",
+        "purpose": "Importes y etiquetas con énfasis en las filas."
+      },
+      "body-large": {
+        "displayName": "Texto amplio",
+        "purpose": "Cuerpo de lectura y campos de formulario."
+      },
+      "body-medium": {
+        "displayName": "Texto de lectura",
+        "purpose": "Descripciones y datos corrientes."
+      },
+      "body-small": {
+        "displayName": "Texto de apoyo",
+        "purpose": "Ayuda y datos secundarios."
+      },
+      "label-large": {
+        "displayName": "Etiqueta",
+        "purpose": "Acciones y encabezados de tabla."
+      },
+      "label-small": {
+        "displayName": "Etiqueta de navegación",
+        "purpose": "Texto de una línea con anchura tipográfica del 94 %."
+      }
+    },
+    "breakpoints": [
+      {
+        "name": "navigation-rail",
+        "value": "600dp"
+      },
+      {
+        "name": "summary-columns",
+        "value": "640dp",
+        "purpose": "Umbral de las columnas de patrimonio y flujo mensual, multiplicado por la escala de fuente."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Panel de efectivo",
+      "kind": "card",
+      "refersTo": "balance-panel",
+      "description": "Abre Inicio con el efectivo disponible y el acceso al registro.",
+      "html": "<section class=\"ds-balance-panel\"><div class=\"ds-balance-label\">Efectivo disponible</div><div class=\"ds-balance-amount\">1.234,56 €</div><hr><button type=\"button\" class=\"ds-button-balance\"><svg aria-hidden=\"true\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12,5 V19 M5,12 H19\"></path></svg>Registrar movimiento</button></section>",
+      "css": ".ds-balance-panel { display:grid; gap:10px; padding:20px; border-radius:16px; background:#173C30; color:#F8F3E6; } .ds-balance-label { font:600 16px/24px Roboto,system-ui,sans-serif; } .ds-balance-amount { font:400 42px/50px \"Source Serif 4\",Georgia,serif; letter-spacing:-.8px; font-variant-numeric:tabular-nums; } .ds-balance-panel hr { width:100%; border:0; border-top:1px solid #709780; margin:4px 0; } .ds-button-balance { width:100%; min-height:40px; padding:0 24px; font:600 14px/20px Roboto,system-ui,sans-serif; cursor:pointer; border:0; border-radius:8px; background:#F8F3E6; color:#173C30; } .ds-button-balance:focus-visible { outline:2px solid #1C513F; outline-offset:2px; } .ds-button-balance { display:flex; align-items:center; justify-content:center; gap:8px; min-height:48px; } .ds-button-balance:focus-visible { outline-color:#709780; } .ds-button-balance:hover { background:color-mix(in srgb,#F8F3E6 92%,#173C30); }"
+    },
+    {
+      "name": "Botón del panel de efectivo",
+      "kind": "button",
+      "refersTo": "button-balance",
+      "description": "Abre el formulario de movimientos desde el efectivo.",
+      "html": "<button type=\"button\" class=\"ds-button-balance\"><svg aria-hidden=\"true\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12,5 V19 M5,12 H19\"></path></svg>Registrar movimiento</button>",
+      "css": ".ds-button-balance { width:100%; min-height:40px; padding:0 24px; font:600 14px/20px Roboto,system-ui,sans-serif; cursor:pointer; border:0; border-radius:8px; background:#F8F3E6; color:#173C30; } .ds-button-balance:focus-visible { outline:2px solid #1C513F; outline-offset:2px; } .ds-button-balance { display:flex; align-items:center; justify-content:center; gap:8px; min-height:48px; } .ds-button-balance:focus-visible { outline-color:#709780; } .ds-button-balance:hover { background:color-mix(in srgb,#F8F3E6 92%,#173C30); }"
+    },
+    {
+      "name": "Botón principal",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Confirma la acción principal de la pantalla o formulario.",
+      "html": "<button type=\"button\" class=\"ds-button-primary\">Iniciar sesión</button>",
+      "css": ".ds-button-primary { width:100%; min-height:40px; padding:0 24px; font:600 14px/20px Roboto,system-ui,sans-serif; cursor:pointer; border:0; border-radius:8px; background:#1C513F; color:#FFFFFF; } .ds-button-primary:focus-visible { outline:2px solid #1C513F; outline-offset:2px; } .ds-button-primary:hover { background:color-mix(in srgb,#1C513F 92%,#FFF); }"
+    },
+    {
+      "name": "Botón contorneado",
+      "kind": "button",
+      "refersTo": "button-outlined",
+      "description": "Presenta la acción secundaria en Bienvenida.",
+      "html": "<button type=\"button\" class=\"ds-button-outlined\">Crear cuenta</button>",
+      "css": ".ds-button-outlined { width:100%; min-height:40px; padding:0 24px; font:600 14px/20px Roboto,system-ui,sans-serif; cursor:pointer; border:1px solid #6B7468; border-radius:8px; background:transparent; color:#1C513F; } .ds-button-outlined:focus-visible { outline:2px solid #1C513F; outline-offset:2px; } .ds-button-outlined:hover { background:#E9E9DE; }"
+    },
+    {
+      "name": "Botón de texto",
+      "kind": "button",
+      "refersTo": "button-text",
+      "description": "Abre una consulta relacionada sin ocupar el nivel de énfasis principal.",
+      "html": "<button type=\"button\" class=\"ds-button-text\">Ver estadísticas</button>",
+      "css": ".ds-button-text { width:100%; min-height:40px; padding:0 24px; font:600 14px/20px Roboto,system-ui,sans-serif; cursor:pointer; border:0; border-radius:999px; background:transparent; color:#1C513F; } .ds-button-text:focus-visible { outline:2px solid #1C513F; outline-offset:2px; } .ds-button-text:hover { background:#E9E9DE; }"
+    },
+    {
+      "name": "Campo contorneado",
+      "kind": "input",
+      "refersTo": "input-outlined",
+      "description": "Recoge un valor con etiqueta visible y espacio para ayuda o error.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Importe (€)</span><input class=\"ds-field-input\" inputmode=\"decimal\" aria-describedby=\"ds-amount-help\"><span class=\"ds-field-help\" id=\"ds-amount-help\">Usa como mucho dos decimales.</span></label>",
+      "css": ".ds-field { position:relative; display:grid; gap:4px; background:#F6F3E8; color:#202922; font:400 16px/24px Roboto,system-ui,sans-serif; } .ds-field-label { position:absolute; top:-8px; left:12px; padding:0 4px; background:#F6F3E8; color:#4A544A; font:400 12px/16px Roboto,system-ui,sans-serif; } .ds-field-input { min-height:56px; padding:12px 16px; font:inherit; color:inherit; background:transparent; border:1px solid #6B7468; border-radius:8px; } .ds-field-input:focus { outline:2px solid #1C513F; outline-offset:-2px; } .ds-field-help { padding:0 16px; color:#4A544A; font:400 12px/16px Roboto,system-ui,sans-serif; } .ds-field-input:hover:not(:focus) { border-color:#202922; }"
+    },
+    {
+      "name": "Navegación principal",
+      "kind": "nav",
+      "refersTo": "navigation",
+      "description": "Da acceso a Inicio, Movimientos, Inversiones y Perfil; pasa al lateral desde 600 dp.",
+      "html": "<nav class=\"ds-navigation\" aria-label=\"Navegación principal\"><button type=\"button\" class=\"ds-nav-item\" aria-pressed=\"true\"><span class=\"ds-nav-icon\"><svg aria-hidden=\"true\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z\"></path></svg></span>Inicio</button><button type=\"button\" class=\"ds-nav-item\" aria-pressed=\"false\"><span class=\"ds-nav-icon\"><svg aria-hidden=\"true\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M3,13h2v-2H3v2zM3,17h2v-2H3v2zM3,9h2V7H3v2zM7,13h14v-2H7v2zM7,17h14v-2H7v2zM7,7v2h14V7H7z\"></path></svg></span>Movimientos</button><button type=\"button\" class=\"ds-nav-item\" aria-pressed=\"false\"><span class=\"ds-nav-icon\"><svg aria-hidden=\"true\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M16,6l2.29,2.29 -4.88,4.88 -4,-4L2,16.59 3.41,18l6,-6 4,4 6.3,-6.29L22,12V6z\"></path></svg></span>Inversiones</button><button type=\"button\" class=\"ds-nav-item\" aria-pressed=\"false\"><span class=\"ds-nav-icon\"><svg aria-hidden=\"true\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12,12a4,4 0,1 0,0 -8a4,4 0,0 0,0 8 M4,21v-1a5,5 0,0 1,5 -5h6a5,5 0,0 1,5 5v1\"></path></svg></span>Perfil</button></nav>",
+      "css": ".ds-navigation { display:flex; justify-content:space-around; align-items:center; min-height:80px; border-top:1px solid #D4D5C7; background:#FFFCF3; } .ds-nav-item { flex:1; display:grid; justify-items:center; gap:4px; padding:4px 0; border:0; background:transparent; color:#4A544A; font:500 11px/16px Roboto,system-ui,sans-serif; cursor:pointer; } .ds-nav-item:focus-visible { outline:2px solid #1C513F; outline-offset:-2px; } .ds-nav-icon { display:grid; place-items:center; width:64px; max-width:100%; height:32px; border-radius:999px; } .ds-nav-item[aria-pressed=true] { color:#202922; } .ds-nav-item[aria-pressed=true] .ds-nav-icon { background:#DCE9DF; } .ds-nav-item:hover .ds-nav-icon { background:#E9E9DE; } .ds-nav-item[aria-pressed=true]:hover .ds-nav-icon { background:color-mix(in srgb,#DCE9DF 92%,#202922); } @media (min-width:600px) { .ds-navigation { flex-direction:column; justify-content:flex-start; align-items:stretch; width:80px; gap:4px; padding:12px 0; border-top:0; } .ds-nav-item { flex:none; padding:8px 0; } }"
+    },
+    {
+      "name": "Selector de signo",
+      "kind": "chip",
+      "refersTo": "sign-chip-selected",
+      "description": "Muestra con texto y símbolo el signo del importe.",
+      "html": "<div class=\"ds-sign-options\" role=\"group\" aria-label=\"Signo\"><button class=\"ds-sign-chip\" type=\"button\" aria-pressed=\"true\">Positivo (+)</button><button class=\"ds-sign-chip\" type=\"button\" aria-pressed=\"false\">Negativo (−)</button></div>",
+      "css": ".ds-sign-options { display:flex; justify-content:center; flex-wrap:wrap; gap:8px; } .ds-sign-chip { min-height:32px; padding:0 16px; background:transparent; border:1px solid #6B7468; border-radius:8px; color:#4A544A; font:600 14px/20px Roboto,system-ui,sans-serif; cursor:pointer; } .ds-sign-chip[aria-pressed=true] { border-color:transparent; background:#E9E9DE; color:#202922; } .ds-sign-chip:focus-visible { outline:2px solid #1C513F; outline-offset:2px; } .ds-sign-chip:hover { background:#EFECE0; } .ds-sign-chip[aria-pressed=true]:hover { background:color-mix(in srgb,#E9E9DE 92%,#202922); }"
+    },
+    {
+      "name": "Sección de estadísticas",
+      "kind": "card",
+      "refersTo": "statistics-section",
+      "description": "Agrupa un título y su dato o gráfico mediante un borde fino.",
+      "html": "<section class=\"ds-statistics\"><h3>Flujo mensual</h3><div class=\"ds-statistics-value\"><span>Ingresos</span><strong>1.234,56 €</strong></div></section>",
+      "css": ".ds-statistics { display:grid; gap:12px; padding:20px; border:1px solid #D4D5C7; border-radius:16px; background:#FFFCF3; color:#202922; } .ds-statistics h3 { margin:0; font:400 22px/28px \"Source Serif 4\",Georgia,serif; } .ds-statistics-value { display:flex; justify-content:space-between; gap:12px; font:400 14px/20px Roboto,system-ui,sans-serif; font-variant-numeric:tabular-nums; }"
+    },
+    {
+      "name": "Encabezado de tabla",
+      "kind": "custom",
+      "refersTo": "table-heading",
+      "description": "Orienta la lectura por columnas y alinea el encabezado del importe al borde final.",
+      "html": "<div class=\"ds-table-heading\"><span>Categoría y fecha</span><span>Importe</span></div>",
+      "css": ".ds-table-heading { display:grid; grid-template-columns:1fr .7fr; column-gap:12px; padding-bottom:8px; border-bottom:1px solid #6B7468; color:#4A544A; font:600 14px/20px Roboto,system-ui,sans-serif; } .ds-table-heading span:last-child { text-align:end; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Cuaderno financiero editorial, con marfil, tinta verde y tablas claras.",
+    "overview": "El diseño toma del cuaderno financiero el papel cálido, los filetes y la lectura por columnas. En Inicio, un panel verde reúne el efectivo disponible y el acceso al registro. Debajo, el patrimonio y el flujo mensual ocupan zonas propias.\n\nLa serif da peso a títulos e importes destacados. La tipografía del sistema mantiene la lectura ágil en tablas, formularios y navegación. Las superficies planas y las separaciones cortas sostienen la jerarquía entre secciones.",
+    "keyCharacteristics": [
+      "Marfil de día, fondo verde carbón de noche y panel de efectivo verde profundo en ambos modos.",
+      "Títulos en serif, cifras tabulares e importes alineados con el borde final de las tablas.",
+      "Controles nativos de Material 3 y marca vectorial propia."
+    ],
+    "rules": [
+      {
+        "name": "Regla de la tinta verde",
+        "body": "Reserva el panel verde profundo para la apertura de la app y el efectivo disponible.",
+        "section": "colors"
+      },
+      {
+        "name": "Regla de las cifras alineadas",
+        "body": "Usa números tabulares y alinea los importes al borde final en filas comparables.",
+        "section": "typography"
+      }
+    ],
+    "dos": [
+      "Usa el panel de efectivo y su botón como primer punto de lectura en Inicio.",
+      "Mantén visibles los signos y las etiquetas que explican cada importe.",
+      "Conserva las etiquetas de campo y los mensajes de ayuda o error cerca de la entrada."
+    ],
+    "donts": [
+      "Evita convertir las filas de datos en tarjetas independientes.",
+      "Evita usar solo el color para comunicar el signo o un estado financiero.",
+      "Evita aplicar la serif a todos los controles y textos de apoyo."
+    ]
+  }
+}
