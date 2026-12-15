@@ -199,6 +199,7 @@ fun MovimientosScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DetalleMovimientoScreen(
     usuario: Usuario,
@@ -287,7 +288,10 @@ fun DetalleMovimientoScreen(
                             Text(movimiento.nota ?: "Sin nota.")
                         }
                         if (eliminacion is Eliminacion.Fallida) MensajeError(eliminacion.mensaje)
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Button(
                                 onClick = { viewModel.empezarEdicion(movimiento) },
                                 enabled = !ocupado,

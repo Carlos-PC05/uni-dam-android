@@ -116,11 +116,12 @@ private fun GraficoDistribucion(distribucion: List<ValorPorTipo>) {
             )
         }
     }
-    GraficoColumnas(
+    GraficoColumnasDesplazable(
         datos = datos,
         descripcion = "Gráfico de distribución del valor actual por tipo de activo. " +
             "Los importes y porcentajes exactos están en la lista siguiente.",
         altura = 200.dp,
+        anchoMinimoPorBarra = 64.dp,
         propiedadesBarras = BarProperties(
             thickness = 20.dp,
             spacing = 10.dp,
@@ -139,6 +140,7 @@ private fun FilaDistribucion(valor: ValorPorTipo) {
             .semantics(mergeDescendants = true) {
                 contentDescription = "${valor.tipo.nombre}: $porcentaje, $importe"
             },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -148,22 +150,22 @@ private fun FilaDistribucion(valor: ValorPorTipo) {
         )
         Text(
             valor.tipo.nombre,
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 8.dp),
+            modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyLarge
         )
-        Text(
-            porcentaje,
-            modifier = Modifier.padding(end = 12.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.End
-        )
-        Text(
-            importe,
-            style = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.End
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                importe,
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.End
+            )
+            Text(
+                porcentaje,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.End
+            )
+        }
     }
 }
 

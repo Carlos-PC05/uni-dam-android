@@ -16,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.aplicacion.domain.efectivo.ResumenEfectivo
@@ -51,7 +53,12 @@ internal fun GraficoFlujo(resumen: ResumenEfectivo) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val ancho = minOf(48.dp, maxWidth / 4)
             ColumnChart(
-                modifier = Modifier.fillMaxWidth().height(88.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(88.dp)
+                    .semantics {
+                        contentDescription = "Gráfico de ingresos y gastos del mes. Los importes exactos están debajo."
+                    },
                 data = datos,
                 barProperties = BarProperties(
                     thickness = ancho,

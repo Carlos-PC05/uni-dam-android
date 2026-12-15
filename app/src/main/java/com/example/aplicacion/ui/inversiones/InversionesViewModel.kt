@@ -604,6 +604,7 @@ class InversionesViewModel internal constructor(
                                 retirada = edicion.id
                             )
                         }
+                        if (edicion.original.descontarEfectivo) onDatosCambiados()
                     } catch (e: ErrorRemoto) {
                         _estado.update {
                             it.copy(

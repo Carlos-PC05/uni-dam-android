@@ -36,7 +36,6 @@ import com.example.aplicacion.domain.efectivo.GastoPorCategoria
 import com.example.aplicacion.domain.efectivo.MesEstadisticas
 import com.example.aplicacion.domain.efectivo.ResumenEstadisticas
 import com.example.aplicacion.domain.inversiones.MesValorInversiones
-import com.example.aplicacion.ui.componentes.GraficoColumnas
 import com.example.aplicacion.ui.componentes.GraficoColumnasDesplazable
 import com.example.aplicacion.ui.componentes.MensajeError
 import com.example.aplicacion.ui.componentes.SeccionEvolucionInversiones
@@ -221,11 +220,12 @@ private fun GraficoGastos(mes: YearMonth, gastos: List<GastoPorCategoria>) {
             )
         }
     }
-    GraficoColumnas(
+    GraficoColumnasDesplazable(
         datos = datos,
         descripcion = "Gráfico de gastos por categoría de ${mes.etiqueta()}. " +
             "Los importes exactos están en la lista siguiente.",
         altura = 200.dp,
+        anchoMinimoPorBarra = 64.dp,
         propiedadesBarras = BarProperties(
             thickness = 20.dp,
             spacing = 10.dp,

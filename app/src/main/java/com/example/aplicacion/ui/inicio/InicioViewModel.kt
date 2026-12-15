@@ -271,14 +271,16 @@ class InicioViewModel internal constructor(
         }
 
         val centimosConSigno = conSigno(centimos, formulario.negativo)
+        val solicitado = SaldoInicial(centimosConSigno, hoy())
 
         _estado.value = formulario.copy(guardando = true, errorGuardado = null)
         trabajoGuardado = viewModelScope.launch {
             try {
-                val confirmado = repositorio.crear(uid, SaldoInicial(centimosConSigno, hoy()))
+                val confirmado = repositorio.crear(uid, solicitado)
                 if (uid != uidActual) return@launch
                 // Confirmar el saldo en cuanto termina su escritura; la deuda se carga aparte
                 _estado.value = InicioUiState.Cargado(confirmado, cargandoDeuda = true)
+                if (confirmado != solicitado) recargarTotales(uid)
                 reintentarDeuda(uid)
             } catch (e: ErrorRemoto) {
                 if (uid != uidActual) return@launch

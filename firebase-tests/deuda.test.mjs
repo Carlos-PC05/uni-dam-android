@@ -23,6 +23,10 @@ test('solo el propietario lee y guarda su deuda total', async () => {
   await assertFails(getDoc(refBetoEnAna));
   await assertFails(setDoc(refBetoEnAna, { centimos: 5000 }));
   await assertFails(updateDoc(refBetoEnAna, { centimos: 5000 }));
+
+  const refAnonEnAna = doc(sinSesion(), 'usuarios/ana/deuda/total');
+  await assertFails(getDoc(refAnonEnAna));
+  await assertFails(setDoc(refAnonEnAna, { centimos: 5000 }));
 });
 
 test('la deuda exige céntimos enteros cero o positivos, ningún otro campo y no se borra', async () => {

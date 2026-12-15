@@ -42,7 +42,6 @@ compartido hay que coordinarlo con el equipo para no sobrescribir las de otras r
    sin dar el acceso por bueno y sin perder el formulario.
 6. Ajustes → Cerrar sesión: vuelve al login y Atrás sale de la app. Entrar con una
    segunda cuenta muestra solo sus datos; la primera recupera su perfil en otro dispositivo.
-7. Inversiones aparece como sección pendiente.
 
 ## Pruebas
 
@@ -368,6 +367,14 @@ ceros, cambio de año, importes grandes y los estados de la pantalla.
    activa y la programación se recupera si el sistema había retirado el trabajo.
 7. Cierra sesión y entra con otra cuenta: su recordatorio está desactivado y no
    llega ningún aviso pendiente de la cuenta anterior.
+
+## Validación integrada del MVP
+
+La validación integrada del recorrido completo del SRS (`RF-01` a `RF-31` y
+`RT-01` a `RT-11`), el mapa de destinos de Navigation Compose, las correcciones
+de integración y adaptación, la auditoría de reglas de Firestore con dos usuarios
+y el guion reproducible de extremo a extremo están documentados en
+[docs/validacion-integrada.md](docs/validacion-integrada.md).
 
 ## Integración continua
 

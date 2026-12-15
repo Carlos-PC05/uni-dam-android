@@ -2,7 +2,8 @@ package com.example.aplicacion.ui.inversiones
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +30,7 @@ import com.example.aplicacion.ui.componentes.formatearEuros
 import com.example.aplicacion.ui.componentes.formatearFecha
 import java.time.LocalDate
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HistorialValoraciones(
     inversion: Inversion,
@@ -46,7 +48,10 @@ internal fun HistorialValoraciones(
             val inicial = valoracion.fecha == inversion.fechaCompra
             Text(if (inicial) "$fecha · Valoración inicial" else fecha)
             Text(formatearEuros(valoracion.centimos.toBigInteger()), style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 TextButton(
                     onClick = { onEditar(valoracion) },
                     enabled = habilitado,
