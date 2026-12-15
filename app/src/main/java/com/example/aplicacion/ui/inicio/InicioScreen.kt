@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -14,9 +15,11 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -32,9 +35,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.aplicacion.R
 import com.example.aplicacion.domain.acceso.Usuario
 import com.example.aplicacion.domain.efectivo.Movimiento
 import com.example.aplicacion.domain.efectivo.ResumenEfectivo
@@ -44,6 +49,7 @@ import com.example.aplicacion.domain.efectivo.resumirEfectivo
 import com.example.aplicacion.domain.efectivo.resumirPatrimonio
 import com.example.aplicacion.ui.componentes.BotonPrincipal
 import com.example.aplicacion.ui.componentes.CampoTexto
+import com.example.aplicacion.ui.componentes.EncabezadoPantalla
 import com.example.aplicacion.ui.componentes.MensajeError
 import com.example.aplicacion.ui.componentes.MensajeInformativo
 import com.example.aplicacion.ui.componentes.SelectorMes
@@ -52,6 +58,9 @@ import com.example.aplicacion.ui.componentes.formatearEurosConSigno
 import com.example.aplicacion.ui.componentes.formatearFecha
 import com.example.aplicacion.ui.inversiones.CargaInversiones
 import com.example.aplicacion.ui.movimientos.CargaMovimientos
+import com.example.aplicacion.ui.theme.BordeSaldo
+import com.example.aplicacion.ui.theme.FondoSaldo
+import com.example.aplicacion.ui.theme.TextoSaldo
 import com.example.aplicacion.ui.theme.colorImportePositivo
 import java.time.YearMonth
 
@@ -63,6 +72,7 @@ fun InicioScreen(
     movimientos: CargaMovimientos,
     inversiones: CargaInversiones,
     onIrAMovimientos: () -> Unit,
+    onRegistrarMovimiento: () -> Unit,
     onIrAInversiones: () -> Unit,
     onIrAEstadisticas: () -> Unit,
     onReintentarMovimientos: () -> Unit,
@@ -77,18 +87,11 @@ fun InicioScreen(
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .imePadding()
-            .padding(24.dp),
+            .padding(horizontal = 24.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Resumen de patrimonio", style = MaterialTheme.typography.headlineMedium)
-            Text(
-                usuario.nombre,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        EncabezadoPantalla("Mis finanzas", usuario.nombre)
 
         when (estado) {
             is InicioUiState.Cargado -> when (movimientos) {
@@ -111,6 +114,7 @@ fun InicioScreen(
                         movimientos = movimientos.movimientos,
                         inversiones = inversiones,
                         onIrAMovimientos = onIrAMovimientos,
+                        onRegistrarMovimiento = onRegistrarMovimiento,
                         onIrAInversiones = onIrAInversiones,
                         onReintentarInversiones = onReintentarInversiones,
                         onReintentarDeuda = { viewModel.reintentarDeuda(usuario.uid) }
@@ -164,6 +168,7 @@ private fun ResumenInicio(
     movimientos: List<Movimiento>,
     inversiones: CargaInversiones,
     onIrAMovimientos: () -> Unit,
+    onRegistrarMovimiento: () -> Unit,
     onIrAInversiones: () -> Unit,
     onReintentarInversiones: () -> Unit,
     onReintentarDeuda: () -> Unit
@@ -187,46 +192,60 @@ private fun ResumenInicio(
         !deudaPendiente &&
         errorDeuda == null
 
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = FondoSaldo,
+        contentColor = TextoSaldo
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Efectivo disponible", style = MaterialTheme.typography.titleMedium)
+            Text(
+                if (efectivoPendiente) "Pendiente…" else formatearEuros(resumenEfectivo.efectivo),
+                style = MaterialTheme.typography.displaySmall
+            )
+            HorizontalDivider(color = BordeSaldo, modifier = Modifier.padding(vertical = 4.dp))
+            Button(
+                onClick = onRegistrarMovimiento,
+                shape = MaterialTheme.shapes.small,
+                colors = ButtonDefaults.buttonColors(containerColor = TextoSaldo, contentColor = FondoSaldo),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            ) {
+                Icon(painterResource(R.drawable.ic_anadir), contentDescription = null)
+                Text("Registrar movimiento", modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+    }
+
+    val desglose: @Composable (Modifier) -> Unit = { modifier ->
+        DesglosePatrimonio(
+            patrimonio = patrimonio,
+            netoNegativo = patrimonioDisponible && patrimonio.patrimonioNeto.signum() < 0,
+            valorNeto = when {
+                patrimonioDisponible -> formatearEuros(patrimonio.patrimonioNeto)
+                efectivoPendiente || inversionesPendientes || deudaPendiente -> "Pendiente…"
+                else -> "No disponible"
+            },
+            onIrAInversiones = onIrAInversiones,
+            inversiones = inversiones,
+            cargandoDeuda = deudaPendiente,
+            errorDeuda = errorDeuda,
+            onReintentarInversiones = onReintentarInversiones,
+            onReintentarDeuda = onReintentarDeuda,
+            modifier = modifier
+        )
+    }
+
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val cambiarMes: (YearMonth) -> Unit = { mesGuardado = it.toString() }
         if (maxWidth >= 640.dp * LocalDensity.current.fontScale) {
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    TarjetaPatrimonio(
-                        patrimonio = patrimonio,
-                        disponible = patrimonioDisponible,
-                        pendiente = efectivoPendiente || inversionesPendientes || deudaPendiente
-                    )
-                    DesglosePatrimonio(
-                        patrimonio = patrimonio,
-                        efectivoPendiente = efectivoPendiente,
-                        inversiones = inversiones,
-                        cargandoDeuda = estado.cargandoDeuda,
-                        errorDeuda = errorDeuda,
-                        onIrAInversiones = onIrAInversiones,
-                        onReintentarInversiones = onReintentarInversiones,
-                        onReintentarDeuda = onReintentarDeuda
-                    )
-                }
+                desglose(Modifier.weight(1f))
                 FlujoMensual(resumenEfectivo, mes, cambiarMes, Modifier.weight(1f))
             }
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                TarjetaPatrimonio(
-                    patrimonio = patrimonio,
-                    disponible = patrimonioDisponible,
-                    pendiente = efectivoPendiente || inversionesPendientes || deudaPendiente
-                )
-                DesglosePatrimonio(
-                    patrimonio = patrimonio,
-                    efectivoPendiente = efectivoPendiente,
-                    inversiones = inversiones,
-                    cargandoDeuda = estado.cargandoDeuda,
-                    errorDeuda = errorDeuda,
-                    onIrAInversiones = onIrAInversiones,
-                    onReintentarInversiones = onReintentarInversiones,
-                    onReintentarDeuda = onReintentarDeuda
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                desglose(Modifier)
                 FlujoMensual(resumenEfectivo, mes, cambiarMes)
             }
         }
@@ -237,49 +256,10 @@ private fun ResumenInicio(
 }
 
 @Composable
-private fun TarjetaPatrimonio(
-    patrimonio: ResumenPatrimonio,
-    disponible: Boolean,
-    pendiente: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val textoCifra = when {
-        disponible -> formatearEuros(patrimonio.patrimonioNeto)
-        pendiente -> "Pendiente…"
-        else -> "No disponible"
-    }
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow
-    ) {
-        Column(
-            modifier = Modifier.padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text("Patrimonio neto", style = MaterialTheme.typography.titleMedium)
-            Text(
-                textoCifra,
-                style = MaterialTheme.typography.displaySmall,
-                color = if (disponible && patrimonio.patrimonioNeto.signum() < 0) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                }
-            )
-            Text(
-                "Efectivo + inversiones − deuda",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
 private fun DesglosePatrimonio(
     patrimonio: ResumenPatrimonio,
-    efectivoPendiente: Boolean,
+    valorNeto: String,
+    netoNegativo: Boolean,
     inversiones: CargaInversiones,
     cargandoDeuda: Boolean,
     errorDeuda: String?,
@@ -298,13 +278,18 @@ private fun DesglosePatrimonio(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilaPatrimonio(
-                etiqueta = "Efectivo disponible",
-                valor = if (efectivoPendiente) "Pendiente…" else formatearEuros(patrimonio.efectivo),
-                colorValor = if (!efectivoPendiente && patrimonio.efectivo.signum() < 0) {
+                etiqueta = "Patrimonio neto",
+                valor = valorNeto,
+                colorValor = if (netoNegativo) {
                     MaterialTheme.colorScheme.error
                 } else {
                     Color.Unspecified
                 }
+            )
+            Text(
+                "Efectivo + inversiones − deuda",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             HorizontalDivider()
             when (inversiones) {

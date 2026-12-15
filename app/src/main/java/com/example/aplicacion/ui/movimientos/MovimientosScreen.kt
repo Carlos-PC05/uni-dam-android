@@ -50,12 +50,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.aplicacion.ui.componentes.CabeceraTabla
+import com.example.aplicacion.ui.componentes.EncabezadoPantalla
 import com.example.aplicacion.R
 import com.example.aplicacion.data.repository.MOVIMIENTO_NO_EXISTE
 import com.example.aplicacion.domain.efectivo.CategoriaMovimiento
@@ -80,7 +81,9 @@ fun MovimientosScreen(
     viewModel: MovimientosViewModel,
     onReintentarSaldo: () -> Unit,
     onIrAInicio: () -> Unit,
-    onVerMovimiento: (String) -> Unit
+    onVerMovimiento: (String) -> Unit,
+    abrirFormulario: Boolean = false,
+    onFormularioAbierto: () -> Unit = {}
 ) {
     var formularioVisible by rememberSaveable { mutableStateOf(false) }
     var mesGuardado by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
@@ -100,6 +103,13 @@ fun MovimientosScreen(
     }
 
     val carga = estado.carga
+    LaunchedEffect(abrirFormulario, inicio, carga) {
+        if (abrirFormulario && inicio is InicioUiState.Cargado && carga is CargaMovimientos.Cargada) {
+            formularioVisible = true
+            onFormularioAbierto()
+        }
+    }
+
     val movimientosFiltrados = remember(carga, mes, categoria) {
         filtrarMovimientos((carga as? CargaMovimientos.Cargada)?.movimientos.orEmpty(), mes, categoria)
     }
@@ -116,7 +126,7 @@ fun MovimientosScreen(
                 onClick = { formularioVisible = false },
                 enabled = !estado.formulario.guardando
             ) { Text("Volver a Movimientos") }
-            Text("Registrar movimiento", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+            EncabezadoPantalla("Registrar movimiento")
             FormularioMovimiento(
                 estado = estado.formulario,
                 saldo = inicio.saldo,
@@ -139,23 +149,18 @@ fun MovimientosScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        item {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.Start),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                itemVerticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Movimientos", style = MaterialTheme.typography.headlineMedium)
-                if (inicio is InicioUiState.Cargado && carga is CargaMovimientos.Cargada) {
-                    Button(
-                        enabled = !estado.formulario.guardando,
-                        onClick = { formularioVisible = true },
-                        shape = MaterialTheme.shapes.small
-                    ) { Text("Registrar movimiento") }
-                }
+        item { EncabezadoPantalla("Movimientos", "Historial de ingresos y gastos") }
+        if (inicio is InicioUiState.Cargado && carga is CargaMovimientos.Cargada) {
+            item {
+                Button(
+                    enabled = !estado.formulario.guardando,
+                    onClick = { formularioVisible = true },
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                ) { Text("Registrar movimiento") }
             }
         }
+
         when (inicio) {
             InicioUiState.Cargando -> item { Text("Consultando tu saldo…") }
             is InicioUiState.ErrorCarga -> item { ErrorConsulta(inicio.mensaje, onReintentarSaldo) }
@@ -177,7 +182,8 @@ fun MovimientosScreen(
                     }
                     item {
                         FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             SelectorMes(mes) { mesGuardado = it.toString() }
@@ -191,6 +197,9 @@ fun MovimientosScreen(
                                 modifier = Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }
                             )
                         }
+                    }
+                    if (movimientosFiltrados.isNotEmpty()) item {
+                        CabeceraTabla("Categoría y fecha", "Importe")
                     }
                     items(movimientosFiltrados, key = { it.id }) { movimiento ->
                         FilaMovimiento(movimiento, onClick = { onVerMovimiento(movimiento.id) })
@@ -233,11 +242,7 @@ fun DetalleMovimientoScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         OutlinedButton(onClick = onVolver, enabled = !ocupado) { Text("Volver a Movimientos") }
-        Text(
-            if (edicion != null) "Editar movimiento" else "Detalle del movimiento",
-            style = MaterialTheme.typography.headlineMedium,
-            textAlign = TextAlign.Center
-        )
+        EncabezadoPantalla(if (edicion != null) "Editar movimiento" else "Detalle del movimiento")
         when (inicio) {
             InicioUiState.Cargando -> Text("Consultando tu saldo…")
             is InicioUiState.ErrorCarga -> ErrorConsulta(inicio.mensaje, onReintentarSaldo)
@@ -276,7 +281,7 @@ fun DetalleMovimientoScreen(
                         Column(
                             modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
                                 .background(MaterialTheme.colorScheme.primaryContainer).padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                            horizontalAlignment = Alignment.Start,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(movimiento.categoria.nombre, style = MaterialTheme.typography.titleMedium)
@@ -383,16 +388,6 @@ private fun FilaMovimiento(movimiento: Movimiento, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier.size(36.dp).clip(MaterialTheme.shapes.small)
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    if (movimiento.categoria.esIngreso) "↗" else "↘",
-                    modifier = Modifier.semantics { hideFromAccessibility() }
-                )
-            }
             Column(Modifier.weight(1f)) {
                 Text(movimiento.categoria.nombre, style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -401,7 +396,7 @@ private fun FilaMovimiento(movimiento: Movimiento, onClick: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            ImporteMovimiento(movimiento, modifier = Modifier.weight(1f))
+            ImporteMovimiento(movimiento, modifier = Modifier.weight(0.7f))
         }
         HorizontalDivider()
     }

@@ -93,7 +93,7 @@ class ValidacionIntegradaUiTest {
         }
 
         // 1. Inicio: guardar saldo inicial de 1.000,00 €
-        compose.onNodeWithText("Resumen de patrimonio").assertIsDisplayed()
+        compose.onNodeWithText("Mis finanzas").assertIsDisplayed()
         escribirEnCampo("Importe (€)", "1000")
         compose.onNodeWithText("Guardar saldo inicial").performScrollTo().performClick()
         compose.waitForIdle()
@@ -101,9 +101,8 @@ class ValidacionIntegradaUiTest {
         compose.onAllNodesWithText("1.000,00 €").onFirst().assertIsDisplayed()
 
         // 2. Movimientos: registrar ingreso 500 € y gasto 200 €, abrir detalle (idMovimiento) y volver con la pestaña
-        pestana("Movimientos").performClick()
+        compose.onNodeWithText("Registrar movimiento").performScrollTo().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Registrar movimiento").performClick()
         escribirEnCampo("Importe (€)", "500")
         compose.onNodeWithText("Elegir categoría").performScrollTo().performClick()
         compose.onNodeWithText("Ingreso").performClick()

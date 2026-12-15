@@ -185,6 +185,8 @@ private fun seccionDeRuta(ruta: String?): String? = when (ruta) {
     else -> ruta
 }
 
+private const val ABRIR_FORMULARIO_MOVIMIENTO = "abrirFormularioMovimiento"
+
 @Composable
 internal fun NavegacionPrincipal(
     usuario: Usuario,
@@ -262,6 +264,11 @@ internal fun NavegacionPrincipal(
                                     movimientos = movimientos.carga,
                                     inversiones = inversiones.carga,
                                     onIrAMovimientos = { irASeccion(navController, Rutas.MOVIMIENTOS, restaurarEstado = false) },
+                                    onRegistrarMovimiento = {
+                                        irASeccion(navController, Rutas.MOVIMIENTOS, restaurarEstado = false)
+                                        navController.getBackStackEntry(Rutas.MOVIMIENTOS)
+                                            .savedStateHandle[ABRIR_FORMULARIO_MOVIMIENTO] = true
+                                    },
                                     onIrAInversiones = { irASeccion(navController, Rutas.INVERSIONES, restaurarEstado = false) },
                                     onIrAEstadisticas = { navController.navigate(Rutas.ESTADISTICAS) },
                                     onReintentarMovimientos = { movimientosVm.cargarSiHaceFalta(usuario.uid) },
@@ -272,6 +279,9 @@ internal fun NavegacionPrincipal(
                         }
                     }
                     composable(Rutas.MOVIMIENTOS) { entrada ->
+                        val abrirFormulario by entrada.savedStateHandle
+                            .getStateFlow(ABRIR_FORMULARIO_MOVIMIENTO, false)
+                            .collectAsStateWithLifecycle()
                         val inicio = remember(entrada) { navController.getBackStackEntry(Rutas.INICIO) }
                         ConDatosEfectivo(inicio, usuario, proveedorViewModels) { saldo, movimientos, inicioVm, movimientosVm ->
                             MovimientosScreen(
@@ -281,7 +291,11 @@ internal fun NavegacionPrincipal(
                                 viewModel = movimientosVm,
                                 onReintentarSaldo = { inicioVm.reintentar(usuario.uid) },
                                 onIrAInicio = { irASeccion(navController, Rutas.INICIO, restaurarEstado = false) },
-                                onVerMovimiento = { navController.navigate(Rutas.detalleMovimiento(it)) }
+                                onVerMovimiento = { navController.navigate(Rutas.detalleMovimiento(it)) },
+                                abrirFormulario = abrirFormulario,
+                                onFormularioAbierto = {
+                                    entrada.savedStateHandle[ABRIR_FORMULARIO_MOVIMIENTO] = false
+                                }
                             )
                         }
                     }
