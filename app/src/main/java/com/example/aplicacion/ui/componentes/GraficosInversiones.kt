@@ -1,14 +1,17 @@
 package com.example.aplicacion.ui.componentes
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -24,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -58,20 +62,31 @@ fun SeccionDistribucionInversiones(
         distribucion.fold(BigInteger.ZERO) { acumulado, valor -> acumulado + valor.centimos }
     }
     TarjetaSeccion(modifier) {
-        Text("Distribución actual", style = MaterialTheme.typography.titleLarge)
-        Text(
-            "Se suma el último valor de cada inversión y se agrupa por tipo de activo.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                "Distribución actual",
+                modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleLarge
+            )
+            Text(
+                "Último valor de cada inversión por tipo de activo",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
         if (total.signum() == 0) {
-            Text("El valor actual total es 0,00 €, así que no hay distribución que mostrar.")
+            Text("El valor actual total es 0,00 €")
         } else {
-            GraficoDistribucion(distribucion)
-            HorizontalDivider()
-            for (valor in distribucion) {
-                FilaDistribucion(valor)
+            GraficoDistribucion(
+                distribucion,
+                total,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (valor in distribucion) {
+                    FilaDistribucion(valor)
+                }
             }
             HorizontalDivider()
             Row(
@@ -92,8 +107,8 @@ fun SeccionDistribucionInversiones(
         }
 
         Text(
-            "Las valoraciones son manuales. El total también aumenta al registrar nuevas " +
-                "inversiones: no es una medida de rentabilidad.",
+            "El total recoge las valoraciones manuales y las nuevas compras. " +
+                "La rentabilidad también depende de cuánto invertiste.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -101,33 +116,39 @@ fun SeccionDistribucionInversiones(
 }
 
 @Composable
-private fun GraficoDistribucion(distribucion: List<ValorPorTipo>) {
+private fun GraficoDistribucion(
+    distribucion: List<ValorPorTipo>,
+    total: BigInteger,
+    modifier: Modifier = Modifier
+) {
     val colores = distribucion.map { colorTipo(it.tipo) }
-    val datos = remember(distribucion, colores) {
-        distribucion.mapIndexed { indice, valor ->
-            Bars(
-                label = valor.tipo.nombre,
-                values = listOf(
-                    Bars.Data(
-                        value = valorGrafico(valor.centimos),
-                        color = SolidColor(colores[indice])
-                    )
+    val angulos = remember(distribucion, total) {
+        distribucion.map { 360.0 * it.centimos.toDouble() / total.toDouble() }
+    }
+
+    Canvas(
+        modifier
+            .padding(vertical = 8.dp)
+            .widthIn(max = 208.dp)
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .semantics {
+                contentDescription = "Gráfico circular del valor actual por tipo de activo"
+            }
+    ) {
+        var inicio = -90.0
+        angulos.forEachIndexed { indice, angulo ->
+            if (angulo > 0) {
+                drawArc(
+                    color = colores[indice],
+                    startAngle = inicio.toFloat(),
+                    sweepAngle = angulo.toFloat(),
+                    useCenter = true
                 )
-            )
+                inicio += angulo
+            }
         }
     }
-    GraficoColumnasDesplazable(
-        datos = datos,
-        descripcion = "Gráfico de distribución del valor actual por tipo de activo. " +
-            "Los importes y porcentajes exactos están en la lista siguiente.",
-        altura = 200.dp,
-        anchoMinimoPorBarra = 64.dp,
-        propiedadesBarras = BarProperties(
-            thickness = 20.dp,
-            spacing = 10.dp,
-            cornerRadius = Bars.Data.Radius.Rectangle(topLeft = 4.dp, topRight = 4.dp)
-        )
-    )
 }
 
 @Composable
@@ -137,15 +158,13 @@ private fun FilaDistribucion(valor: ValorPorTipo) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .semantics(mergeDescendants = true) {
-                contentDescription = "${valor.tipo.nombre}: $porcentaje, $importe"
-            },
+            .semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             Modifier
-                .size(10.dp)
+                .size(8.dp)
                 .background(colorTipo(valor.tipo), CircleShape)
         )
         Text(
@@ -252,7 +271,7 @@ private fun GraficoEvolucion(serie: List<MesValorInversiones>) {
 
 @Composable
 private fun TablaEvolucion(serie: List<MesValorInversiones>) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth()) {
             Text(
                 "Mes",
@@ -280,7 +299,7 @@ private fun TablaEvolucion(serie: List<MesValorInversiones>) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(320.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(serie, key = { it.mes }) { mes -> FilaEvolucion(mes) }
             }
@@ -323,7 +342,7 @@ private fun colorTipo(tipo: TipoActivo): Color = when (tipo) {
     TipoActivo.ACCIONES -> MaterialTheme.colorScheme.primary
     TipoActivo.FONDOS -> MaterialTheme.colorScheme.secondary
     TipoActivo.ORO -> MaterialTheme.colorScheme.tertiary
-    TipoActivo.INMUEBLES -> MaterialTheme.colorScheme.error
+    TipoActivo.INMUEBLES -> Color(0xFF946963)
     TipoActivo.OTROS -> MaterialTheme.colorScheme.outline
 }
 

@@ -125,10 +125,12 @@ fun InversionesScreen(
     ) {
         item {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.Start),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 itemVerticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Inversiones", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                Text("Inversiones", style = MaterialTheme.typography.headlineMedium)
                 if (carga is CargaInversiones.Cargada) {
                     Button(
                         enabled = !estado.formulario.guardando,
@@ -274,7 +276,7 @@ fun DetalleInversionScreen(
                             .background(MaterialTheme.colorScheme.primaryContainer)
                             .padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             text = if (inversion.ticker != null) {

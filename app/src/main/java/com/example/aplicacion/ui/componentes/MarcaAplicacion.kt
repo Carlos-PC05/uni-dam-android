@@ -11,19 +11,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.example.aplicacion.R
-import com.example.aplicacion.ui.theme.CifraEfectivo
-import com.example.aplicacion.ui.theme.FondoEfectivo
 
 @Composable
 internal fun MarcaAplicacion(modifier: Modifier = Modifier) {
     Surface(
-        modifier = modifier.size(64.dp),
+        modifier = modifier.size(48.dp),
         shape = MaterialTheme.shapes.medium,
-        color = FondoEfectivo,
-        contentColor = CifraEfectivo
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_marca), null, Modifier.size(36.dp))
+            Icon(painterResource(R.drawable.ic_marca), null, Modifier.size(24.dp))
         }
     }
 }
