@@ -75,15 +75,14 @@ fun EstadisticasScreen(
         }
         Text(
             "Estadísticas",
-            style = MaterialTheme.typography.headlineMedium,
-            textAlign = TextAlign.Center
+            modifier = Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.headlineMedium
         )
         Text(
-            "Consulta en qué se va tu dinero, cómo evoluciona tu flujo de caja y el valor " +
-                "de tus inversiones. El flujo cotidiano no incluye inversiones, ajustes de " +
-                "efectivo ni deuda.",
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.bodyMedium
+            "El flujo de caja cotidiano excluye inversiones, ajustes de efectivo y deuda.",
+            modifier = Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         // Cada consulta tiene su propio estado: un fallo en inversiones no oculta
@@ -332,7 +331,7 @@ private fun LeyendaSerieMensual() {
 @Composable
 private fun Leyenda(color: Color, texto: String) {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -346,7 +345,7 @@ private fun Leyenda(color: Color, texto: String) {
 
 @Composable
 private fun TablaSerieMensual(serie: List<MesEstadisticas>) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth()) {
             Text(
                 "Mes",

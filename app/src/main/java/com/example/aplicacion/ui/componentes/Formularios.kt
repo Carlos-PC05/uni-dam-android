@@ -32,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -62,11 +61,10 @@ fun PantallaAcceso(titulo: String, contenido: @Composable ColumnScope.() -> Unit
                     .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                MarcaAplicacion(Modifier.align(Alignment.CenterHorizontally))
+                MarcaAplicacion()
                 Text(
                     text = titulo,
                     modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.headlineMedium
                 )
                 HorizontalDivider()

@@ -17,7 +17,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.aplicacion.ui.componentes.BotonPrincipal
 import com.example.aplicacion.ui.componentes.MarcaAplicacion
@@ -26,7 +25,7 @@ import com.example.aplicacion.ui.componentes.MarcaAplicacion
 internal fun BienvenidaScreen(onIniciarSesion: () -> Unit, onCrearCuenta: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.primaryContainer
+        color = MaterialTheme.colorScheme.background
     ) {
         Box(
             modifier = Modifier.safeDrawingPadding().padding(24.dp),
@@ -35,12 +34,15 @@ internal fun BienvenidaScreen(onIniciarSesion: () -> Unit, onCrearCuenta: () -> 
             Column(
                 modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                horizontalAlignment = Alignment.Start,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 MarcaAplicacion()
-                Text("Mis finanzas", style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
-                Text("Consulta tu efectivo y registra tus movimientos.", textAlign = TextAlign.Center)
+                Text("Mis finanzas", style = MaterialTheme.typography.headlineLarge)
+                Text(
+                    "Consulta tu efectivo y registra tus movimientos",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 BotonPrincipal("Iniciar sesión", cargando = false, onClick = onIniciarSesion)
                 OutlinedButton(
                     onClick = onCrearCuenta,

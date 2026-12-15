@@ -141,10 +141,12 @@ fun MovimientosScreen(
     ) {
         item {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.Start),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 itemVerticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Movimientos", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                Text("Movimientos", style = MaterialTheme.typography.headlineMedium)
                 if (inicio is InicioUiState.Cargado && carga is CargaMovimientos.Cargada) {
                     Button(
                         enabled = !estado.formulario.guardando,
@@ -275,7 +277,7 @@ fun DetalleMovimientoScreen(
                             modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
                                 .background(MaterialTheme.colorScheme.primaryContainer).padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(movimiento.categoria.nombre, style = MaterialTheme.typography.titleMedium)
                             ImporteMovimiento(movimiento, destacado = true)
