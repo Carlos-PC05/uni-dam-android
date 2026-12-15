@@ -15,7 +15,7 @@ La interfaz usa Material 3 en Jetpack Compose. El diseño combina la jerarquía 
 - Bienvenida ofrece iniciar sesión o crear cuenta y se descarta al continuar. La recuperación de contraseña parte de Inicio de sesión. El ojo dentro de los campos permite mostrar u ocultar el valor.
 - Inicio muestra el efectivo disponible y el flujo de caja de un mes. ComposeCharts representa ingresos y gastos en la misma escala. Las cantidades exactas se leen debajo de las barras.
 - Movimientos sitúa el botón de alta junto al encabezado y abre el formulario en una vista propia. Las filas alinean la categoría y fecha a la izquierda y el importe a la derecha.
-- Perfil agrupa los datos de cuenta, las preferencias y el cierre de sesión. Inversiones muestra su estado pendiente y ofrece volver a Inicio.
+- Inversiones reúne la distribución por tipo, el listado de registros y su detalle con historial de valoraciones y evolución mensual. Perfil agrupa los datos de cuenta, el recordatorio diario local y el cierre de sesión.
 
 ## Prototipo y referencias
 
