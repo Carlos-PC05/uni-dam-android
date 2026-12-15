@@ -183,7 +183,6 @@ private fun ResumenInicio(
     val efectivoPendiente = estado.totalesPendientes || estado.recargandoTotales
     val inversionesPendientes = inversiones is CargaInversiones.Cargando
     val deudaPendiente = estado.cargandoDeuda
-    val errorInversiones = (inversiones as? CargaInversiones.Error)?.mensaje
     val errorDeuda = estado.errorDeuda
     val patrimonioDisponible = !efectivoPendiente &&
         inversiones is CargaInversiones.Cargada &&

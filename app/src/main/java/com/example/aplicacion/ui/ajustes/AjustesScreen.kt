@@ -262,7 +262,12 @@ fun AjustesScreen(
             onDismissRequest = { mostrandoHora = false },
             title = { Text("Hora del recordatorio") },
             text = {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    contentAlignment = Alignment.Center
+                ) {
                     TimePicker(state = selectorHora)
                 }
             },

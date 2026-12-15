@@ -175,6 +175,7 @@ fun InversionesScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DetalleInversionScreen(
     usuario: Usuario,
@@ -319,7 +320,10 @@ fun DetalleInversionScreen(
 
                     if (eliminacion is EliminacionInversion.Fallida) MensajeError(eliminacion.mensaje)
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Button(
                             onClick = { viewModel.empezarEdicion(inversion) },
                             enabled = !ocupado,
